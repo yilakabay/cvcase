@@ -2863,6 +2863,25 @@
         // leaving whatever was already on screen — the normal feed, topped by
         // the most recent job — looking like the deep link had "taken them to
         // the wrong job").
+        // User feedback (2026-11-29): the full description is really several
+        // sections run together — "Role: ...", "Responsibilities: ...",
+        // "Requirements: ...", "Location: ..." — each already on its own line
+        // in the source text, but rendered as one flat block of plain text.
+        // Bold each leading "Label:" and give every line its own paragraph
+        // (instead of relying on whitespace-pre-line, which only preserves
+        // the line break itself, not real paragraph spacing).
+        function formatJobDescriptionHtml(text) {
+            const lines = (text || '').split(/\r?\n/);
+            return lines.map(line => {
+                if (!line.trim()) return '';
+                const escaped = escapeHtmlJob(line);
+                // A short leading "Word(s):" (e.g. "Role:", "Responsibilities:",
+                // "About the team:") is treated as a sub-heading for this line.
+                const labeled = escaped.replace(/^([A-Za-z][A-Za-z &/'-]{1,40}:)\s*/, '<strong>$1</strong> ');
+                return '<p class="mb-3 last:mb-0">' + labeled + '</p>';
+            }).filter(Boolean).join('');
+        }
+
         function openJobDetail(jobId, posIdx, preloadedJob) {
             const job = preloadedJob || findJobById(jobId);
             if (!job) return;
@@ -2877,7 +2896,7 @@
             document.getElementById('jobDetailExpiry').textContent     = 'Due ' + pos.expireDate;
             document.getElementById('jobDetailQualification').textContent = pos.qualification;
             document.getElementById('jobDetailExperience').textContent = pos.experience;
-            document.getElementById('jobDetailFull').textContent       = pos.fullDescription;
+            document.getElementById('jobDetailFull').innerHTML         = formatJobDescriptionHtml(pos.fullDescription);
 
             currentJobDetail = {
                 company: job.company, title: pos.title, jobId, sourceUrl: job.sourceUrl, fullDescription: pos.fullDescription,
@@ -7100,16 +7119,19 @@
                 </div>
             </div>
             <div>
-                <p class="text-xs font-bold text-gray-500 uppercase tracking-wide mb-1 dark:text-gray-400">Qualification</p>
+                <p class="text-sm font-bold text-gray-500 uppercase tracking-wide mb-1 dark:text-gray-400">Qualification</p>
                 <p class="text-sm text-gray-700 whitespace-pre-line dark:text-gray-200" id="jobDetailQualification"></p>
             </div>
             <div>
-                <p class="text-xs font-bold text-gray-500 uppercase tracking-wide mb-1 dark:text-gray-400">Experience</p>
+                <p class="text-sm font-bold text-gray-500 uppercase tracking-wide mb-1 dark:text-gray-400">Experience</p>
                 <p class="text-sm text-gray-700 whitespace-pre-line dark:text-gray-200" id="jobDetailExperience"></p>
             </div>
             <div class="md:col-span-2">
-                <p class="text-xs font-bold text-gray-500 uppercase tracking-wide mb-1 dark:text-gray-400">Full Description</p>
-                <p class="text-sm text-gray-700 whitespace-pre-line dark:text-gray-200" id="jobDetailFull"></p>
+                <p class="text-sm font-bold text-gray-500 uppercase tracking-wide mb-1 dark:text-gray-400">Full Description</p>
+                <!-- innerHTML, not textContent (see formatJobDescriptionHtml): each
+                     "Label:" sub-heading inside the description gets bolded and its
+                     own paragraph, instead of running together as one flat block. -->
+                <div class="text-sm text-gray-700 dark:text-gray-200" id="jobDetailFull"></div>
             </div>
         </div>
         <div class="sticky bottom-0 bg-white border-t border-gray-100 px-5 py-3 flex gap-2 dark:bg-gray-900 dark:border-gray-700">
