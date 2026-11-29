@@ -7188,8 +7188,17 @@
 </div>
 
 <!-- Job Application Letter Modal — generates a letter for a posted job using stored profile info,
-     only asking for the application date. Stays on the current tab (no redirect to Letter tab). -->
-<div id="jobLetterModal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[9990] px-4" onclick="if(event.target===this) closeJobLetterModal()">
+     only asking for the application date. Stays on the current tab (no redirect to Letter tab).
+     z-[9991]: this is always opened right after closeJobDetailModal() (and, from the Apply
+     dialog, closeApplyMethodsModal() too) hides whichever of those was on screen — both of
+     which still sit at z-[9990] — so this must not share that same level. Same equal-z-index
+     tie-breaking-by-DOM-order problem as the Apply dialog had: harmless on paper once the
+     other overlay's "hidden" class lands, but a shared z-index leaves it to chance on slower
+     devices/webviews where the two class toggles and the resulting repaint aren't guaranteed
+     to resolve together, so the user can catch a frame of the plain card list underneath
+     before (or instead of) this dialog. Giving it its own explicit higher level, like
+     applyMethodsModal, removes that ambiguity outright. -->
+<div id="jobLetterModal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[9991] px-4" onclick="if(event.target===this) closeJobLetterModal()">
     <div class="bg-white rounded-2xl max-w-md w-full max-h-[85vh] overflow-y-auto dark:bg-gray-900">
         <div class="sticky top-0 bg-white border-b border-gray-100 px-5 py-4 flex items-start justify-between dark:bg-gray-900 dark:border-gray-700">
             <div>
