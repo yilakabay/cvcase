@@ -231,6 +231,10 @@
         <span>Refunds</span>
         <span id="refundPendingBadge" class="hidden nav-badge"></span>
       </button>
+      <button class="sidebar-nav-item" onclick="openActionPage('cvtemplates')">
+        <svg class="w-4 h-4 text-pink-500 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17V7a2 2 0 012-2h6.5L21 8.5V17a2 2 0 01-2 2H11a2 2 0 01-2-2zM9 17H5a2 2 0 01-2-2V5a2 2 0 012-2h7l2 2"/></svg>
+        <span>CV Templates</span>
+      </button>
     </div><!-- /sidebar-body -->
   </div><!-- /adminSidebar -->
 
@@ -599,6 +603,47 @@
         </div>
       </div>
 
+      <!-- CV Templates — posts a new gallery card (thumbnail + name) to
+           cv.html's "Choose a CV template" screen. This only controls what
+           shows up in the gallery, not how a CV actually renders with it —
+           see the long comment atop functions/manage-cv-templates.js. Until
+           a matching functions/lib/cv-template-<id>.js is hand-written and
+           registered in cv-chat.mjs, picking this card in the app quietly
+           falls back to the default (Minimal) layout. -->
+      <div id="page-cvtemplates" class="action-page-section">
+        <div class="bg-white rounded-xl border border-gray-100 p-4 mb-4">
+          <p class="text-xs text-gray-500 mb-3">Posting here only adds the gallery card (thumbnail + name) shown to users. The actual CV layout for this id still needs to be hand-coded and deployed separately — until then, users who pick it get the default template.</p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+            <div>
+              <label class="text-xs font-semibold text-gray-600 block mb-1">Template id (slug)</label>
+              <input id="cvtId" type="text" placeholder="e.g. ocean-blue" class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm">
+            </div>
+            <div>
+              <label class="text-xs font-semibold text-gray-600 block mb-1">Display name</label>
+              <input id="cvtDisplayName" type="text" placeholder="e.g. Ocean Blue" class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm">
+            </div>
+          </div>
+          <label class="flex items-center gap-2 text-xs text-gray-600 mb-3">
+            <input type="checkbox" id="cvtNoPhoto"> This design has no photo slot
+          </label>
+          <label class="text-xs font-semibold text-gray-600 block mb-1">Thumbnail image</label>
+          <input type="file" id="cvtThumbFile" accept="image/png,image/jpeg,image/webp" class="text-xs mb-1" onchange="handleCvTemplateThumbSelected(event)">
+          <div id="cvtThumbPreviewWrap" class="hidden mt-2 mb-3">
+            <img id="cvtThumbPreview" class="w-24 rounded-lg border border-gray-200" />
+          </div>
+          <button onclick="submitCvTemplate()" id="cvtSubmitBtn" class="w-full bg-pink-500 text-white py-2 rounded-full text-sm font-semibold hover:bg-pink-600 disabled:opacity-50" disabled>Post to Gallery</button>
+          <p id="cvtError" class="hidden text-xs text-red-600 mt-2"></p>
+        </div>
+
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-semibold text-gray-600">Posted templates</span>
+          <button onclick="loadCvTemplates()" class="text-xs text-pink-600 hover:underline font-medium">↻ Refresh</button>
+        </div>
+        <div id="cvTemplatesList" class="space-y-2">
+          <p class="text-xs text-gray-400 italic">Loading…</p>
+        </div>
+      </div>
+
     </div><!-- /actionPageBody -->
   </div><!-- /actionPage -->
 
@@ -667,7 +712,8 @@
     lookup:   'Lookup User',
     announce: 'Official Announcement',
     jobs:     'Job Postings',
-    refunds:  'Refunds'
+    refunds:  'Refunds',
+    cvtemplates: 'CV Templates'
   };
 
   function openActionPage(key) {
@@ -684,6 +730,7 @@
     if (key === 'announce') loadAnnouncements();
     if (key === 'jobs')     { backToSourceStep(); loadPostedJobs(); }
     if (key === 'refunds')  loadRefunds();
+    if (key === 'cvtemplates') loadCvTemplates();
   }
 
   function closeActionPage() {
@@ -2105,6 +2152,107 @@
       if (btn) btn.className = 'text-xs font-semibold px-3 py-1 rounded-full ' + (f === filter ? 'bg-red-500 text-white' : 'bg-gray-200 text-gray-500');
     });
     renderRefundsList();
+  }
+
+  // ── CV Templates (gallery-only posting — see manage-cv-templates.js) ────
+
+  let cvtThumbDataUrl = null;
+
+  function handleCvTemplateThumbSelected(evt) {
+    const file = evt.target.files && evt.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      cvtThumbDataUrl = reader.result;
+      document.getElementById('cvtThumbPreview').src = cvtThumbDataUrl;
+      document.getElementById('cvtThumbPreviewWrap').classList.remove('hidden');
+      updateCvtSubmitEnabled();
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function updateCvtSubmitEnabled() {
+    const id   = document.getElementById('cvtId').value.trim();
+    const name = document.getElementById('cvtDisplayName').value.trim();
+    document.getElementById('cvtSubmitBtn').disabled = !(id && name && cvtThumbDataUrl);
+  }
+  ['cvtId', 'cvtDisplayName'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('input', updateCvtSubmitEnabled);
+  });
+
+  function showCvtError(msg) {
+    const el = document.getElementById('cvtError');
+    el.textContent = msg;
+    el.classList.remove('hidden');
+  }
+
+  async function submitCvTemplate() {
+    document.getElementById('cvtError').classList.add('hidden');
+    const templateId = document.getElementById('cvtId').value.trim().toLowerCase();
+    const name        = document.getElementById('cvtDisplayName').value.trim();
+    const noPhoto     = document.getElementById('cvtNoPhoto').checked;
+    if (!templateId || !name || !cvtThumbDataUrl) return;
+
+    const btn = document.getElementById('cvtSubmitBtn');
+    btn.disabled = true;
+    btn.textContent = 'Posting…';
+    try {
+      const { ok, data } = await api('manage-cv-templates', {
+        token: adminToken, action: 'create',
+        entry: { templateId, name, thumbBase64: cvtThumbDataUrl, noPhoto }
+      });
+      if (!ok) throw new Error(data.error || 'Failed to post template.');
+      document.getElementById('cvtId').value = '';
+      document.getElementById('cvtDisplayName').value = '';
+      document.getElementById('cvtNoPhoto').checked = false;
+      document.getElementById('cvtThumbFile').value = '';
+      document.getElementById('cvtThumbPreviewWrap').classList.add('hidden');
+      cvtThumbDataUrl = null;
+      loadCvTemplates();
+    } catch (err) {
+      showCvtError(err.message);
+    } finally {
+      btn.textContent = 'Post to Gallery';
+      updateCvtSubmitEnabled();
+    }
+  }
+
+  async function loadCvTemplates() {
+    const listEl = document.getElementById('cvTemplatesList');
+    listEl.innerHTML = '<p class="text-xs text-gray-400 italic">Loading…</p>';
+    try {
+      const { ok, data } = await api('manage-cv-templates', { action: 'list' });
+      if (!ok) throw new Error(data.error || 'Failed to load templates.');
+      const templates = data.templates || [];
+      if (templates.length === 0) {
+        listEl.innerHTML = '<p class="text-xs text-gray-400 italic">No posted templates yet.</p>';
+        return;
+      }
+      listEl.innerHTML = templates.map(t => `
+        <div class="flex items-center gap-3 bg-white rounded-xl border border-gray-100 p-2">
+          <img src="${t.thumb}" class="w-12 h-12 object-cover rounded-lg border border-gray-200" />
+          <div class="flex-1 min-w-0">
+            <p class="text-sm font-semibold text-gray-700 truncate">${t.name}</p>
+            <p class="text-xs text-gray-400">id: ${t.id}${t.noPhoto ? ' · no photo' : ''}</p>
+          </div>
+          <button onclick="deleteCvTemplate('${t.id}')" class="text-xs text-red-500 hover:underline flex-shrink-0">Remove</button>
+        </div>
+      `).join('');
+    } catch (err) {
+      listEl.innerHTML = `<p class="text-xs text-red-500">${err.message}</p>`;
+    }
+  }
+
+  async function deleteCvTemplate(templateId) {
+    if (!confirm('Remove this template from the gallery?')) return;
+    try {
+      const { ok, data } = await api('manage-cv-templates', { token: adminToken, action: 'delete', templateId });
+      if (!ok) throw new Error(data.error || 'Failed to remove template.');
+      loadCvTemplates();
+    } catch (err) {
+      alert(err.message);
+    }
   }
 
   async function loadRefunds() {
