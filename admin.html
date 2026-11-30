@@ -235,6 +235,10 @@
         <svg class="w-4 h-4 text-pink-500 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17V7a2 2 0 012-2h6.5L21 8.5V17a2 2 0 01-2 2H11a2 2 0 01-2-2zM9 17H5a2 2 0 01-2-2V5a2 2 0 012-2h7l2 2"/></svg>
         <span>CV Templates</span>
       </button>
+      <button class="sidebar-nav-item" onclick="openActionPage('lettertemplates')">
+        <svg class="w-4 h-4 text-indigo-500 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
+        <span>Letter Templates</span>
+      </button>
     </div><!-- /sidebar-body -->
   </div><!-- /adminSidebar -->
 
@@ -644,6 +648,40 @@
         </div>
       </div>
 
+      <!-- Letter Templates — posts a new card to the template strip at the
+           bottom of app.html's letter result page. Same gallery-only split
+           as CV Templates above — see manage-letter-templates.js. -->
+      <div id="page-lettertemplates" class="action-page-section">
+        <div class="bg-white rounded-xl border border-gray-100 p-4 mb-4">
+          <p class="text-xs text-gray-500 mb-3">Posting here only adds the strip card (thumbnail + name) shown under a generated letter. The actual letter style for this id still needs to be hand-coded (app.html's LETTER_TEMPLATE_STYLES) and deployed separately — until then, users who pick it get the default style.</p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+            <div>
+              <label class="text-xs font-semibold text-gray-600 block mb-1">Template id (slug)</label>
+              <input id="lttId" type="text" placeholder="e.g. teal-modern" class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm">
+            </div>
+            <div>
+              <label class="text-xs font-semibold text-gray-600 block mb-1">Display name</label>
+              <input id="lttDisplayName" type="text" placeholder="e.g. Teal Modern" class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm">
+            </div>
+          </div>
+          <label class="text-xs font-semibold text-gray-600 block mb-1">Thumbnail image</label>
+          <input type="file" id="lttThumbFile" accept="image/png,image/jpeg,image/webp" class="text-xs mb-1" onchange="handleLetterTemplateThumbSelected(event)">
+          <div id="lttThumbPreviewWrap" class="hidden mt-2 mb-3">
+            <img id="lttThumbPreview" class="w-24 rounded-lg border border-gray-200" />
+          </div>
+          <button onclick="submitLetterTemplate()" id="lttSubmitBtn" class="w-full bg-indigo-500 text-white py-2 rounded-full text-sm font-semibold hover:bg-indigo-600 disabled:opacity-50" disabled>Post to Strip</button>
+          <p id="lttError" class="hidden text-xs text-red-600 mt-2"></p>
+        </div>
+
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-semibold text-gray-600">Posted templates</span>
+          <button onclick="loadLetterTemplates()" class="text-xs text-indigo-600 hover:underline font-medium">↻ Refresh</button>
+        </div>
+        <div id="letterTemplatesList" class="space-y-2">
+          <p class="text-xs text-gray-400 italic">Loading…</p>
+        </div>
+      </div>
+
     </div><!-- /actionPageBody -->
   </div><!-- /actionPage -->
 
@@ -713,7 +751,8 @@
     announce: 'Official Announcement',
     jobs:     'Job Postings',
     refunds:  'Refunds',
-    cvtemplates: 'CV Templates'
+    cvtemplates: 'CV Templates',
+    lettertemplates: 'Letter Templates'
   };
 
   function openActionPage(key) {
@@ -731,6 +770,7 @@
     if (key === 'jobs')     { backToSourceStep(); loadPostedJobs(); }
     if (key === 'refunds')  loadRefunds();
     if (key === 'cvtemplates') loadCvTemplates();
+    if (key === 'lettertemplates') loadLetterTemplates();
   }
 
   function closeActionPage() {
@@ -2250,6 +2290,105 @@
       const { ok, data } = await api('manage-cv-templates', { token: adminToken, action: 'delete', templateId });
       if (!ok) throw new Error(data.error || 'Failed to remove template.');
       loadCvTemplates();
+    } catch (err) {
+      alert(err.message);
+    }
+  }
+
+  // ── Letter Templates (strip-only posting — see manage-letter-templates.js) ─
+
+  let lttThumbDataUrl = null;
+
+  function handleLetterTemplateThumbSelected(evt) {
+    const file = evt.target.files && evt.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      lttThumbDataUrl = reader.result;
+      document.getElementById('lttThumbPreview').src = lttThumbDataUrl;
+      document.getElementById('lttThumbPreviewWrap').classList.remove('hidden');
+      updateLttSubmitEnabled();
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function updateLttSubmitEnabled() {
+    const id   = document.getElementById('lttId').value.trim();
+    const name = document.getElementById('lttDisplayName').value.trim();
+    document.getElementById('lttSubmitBtn').disabled = !(id && name && lttThumbDataUrl);
+  }
+  ['lttId', 'lttDisplayName'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('input', updateLttSubmitEnabled);
+  });
+
+  function showLttError(msg) {
+    const el = document.getElementById('lttError');
+    el.textContent = msg;
+    el.classList.remove('hidden');
+  }
+
+  async function submitLetterTemplate() {
+    document.getElementById('lttError').classList.add('hidden');
+    const templateId = document.getElementById('lttId').value.trim().toLowerCase();
+    const name        = document.getElementById('lttDisplayName').value.trim();
+    if (!templateId || !name || !lttThumbDataUrl) return;
+
+    const btn = document.getElementById('lttSubmitBtn');
+    btn.disabled = true;
+    btn.textContent = 'Posting…';
+    try {
+      const { ok, data } = await api('manage-letter-templates', {
+        token: adminToken, action: 'create',
+        entry: { templateId, name, thumbBase64: lttThumbDataUrl }
+      });
+      if (!ok) throw new Error(data.error || 'Failed to post template.');
+      document.getElementById('lttId').value = '';
+      document.getElementById('lttDisplayName').value = '';
+      document.getElementById('lttThumbFile').value = '';
+      document.getElementById('lttThumbPreviewWrap').classList.add('hidden');
+      lttThumbDataUrl = null;
+      loadLetterTemplates();
+    } catch (err) {
+      showLttError(err.message);
+    } finally {
+      btn.textContent = 'Post to Strip';
+      updateLttSubmitEnabled();
+    }
+  }
+
+  async function loadLetterTemplates() {
+    const listEl = document.getElementById('letterTemplatesList');
+    listEl.innerHTML = '<p class="text-xs text-gray-400 italic">Loading…</p>';
+    try {
+      const { ok, data } = await api('manage-letter-templates', { action: 'list' });
+      if (!ok) throw new Error(data.error || 'Failed to load templates.');
+      const templates = data.templates || [];
+      if (templates.length === 0) {
+        listEl.innerHTML = '<p class="text-xs text-gray-400 italic">No posted templates yet.</p>';
+        return;
+      }
+      listEl.innerHTML = templates.map(t => `
+        <div class="flex items-center gap-3 bg-white rounded-xl border border-gray-100 p-2">
+          <img src="${t.thumb}" class="w-12 h-12 object-cover rounded-lg border border-gray-200" />
+          <div class="flex-1 min-w-0">
+            <p class="text-sm font-semibold text-gray-700 truncate">${t.name}</p>
+            <p class="text-xs text-gray-400">id: ${t.id}</p>
+          </div>
+          <button onclick="deleteLetterTemplate('${t.id}')" class="text-xs text-red-500 hover:underline flex-shrink-0">Remove</button>
+        </div>
+      `).join('');
+    } catch (err) {
+      listEl.innerHTML = `<p class="text-xs text-red-500">${err.message}</p>`;
+    }
+  }
+
+  async function deleteLetterTemplate(templateId) {
+    if (!confirm('Remove this template from the strip?')) return;
+    try {
+      const { ok, data } = await api('manage-letter-templates', { token: adminToken, action: 'delete', templateId });
+      if (!ok) throw new Error(data.error || 'Failed to remove template.');
+      loadLetterTemplates();
     } catch (err) {
       alert(err.message);
     }

@@ -3013,7 +3013,6 @@
             // Reset to step 1 with today's date pre-filled
             document.getElementById('jobLetterDateStep').classList.remove('hidden');
             document.getElementById('jobLetterLoadingStep').classList.add('hidden');
-            document.getElementById('jobLetterResultStep').classList.add('hidden');
             document.getElementById('jobLetterError').classList.add('hidden');
             const dateInput = document.getElementById('jobLetterAppDate');
             const today = new Date();
@@ -3245,9 +3244,9 @@
                 if (phoneField) phoneField.value = phone;
                 if (emailField) emailField.value = email;
 
-                document.getElementById('jobLetterResultText').textContent = letterText;
                 document.getElementById('jobLetterLoadingStep').classList.add('hidden');
-                document.getElementById('jobLetterResultStep').classList.remove('hidden');
+                closeJobLetterModal();
+                openLetterResultPage();
 
             } catch (err) {
                 document.getElementById('jobLetterLoadingStep').classList.add('hidden');
@@ -3258,7 +3257,7 @@
         }
 
         function copyJobLetterText() {
-            const text = document.getElementById('jobLetterResultText').textContent;
+            const text = lastGeneratedLetterText || '';
             navigator.clipboard.writeText(text).then(() => {
                 showMessage('success', 'Letter copied to clipboard!');
             }).catch(() => {
@@ -5707,10 +5706,11 @@
         function closeEditPopup() {
             document.getElementById('editLetterPopup').classList.add('hidden');
             closeAllDropdowns();
-            // Keep the Job Letter modal's preview in sync if that's where we edited from
-            const jobResultText = document.getElementById('jobLetterResultText');
-            if (jobResultText && !document.getElementById('jobLetterModal').classList.contains('hidden')) {
-                jobResultText.textContent = lastGeneratedLetterText || '';
+            // Keep the live PDF preview in sync with whatever was just edited,
+            // if the letter result page is what's open underneath.
+            const resultPage = document.getElementById('letterResultPage');
+            if (resultPage && !resultPage.classList.contains('hidden')) {
+                updateLetterPreview();
             }
         }
 
@@ -5855,7 +5855,8 @@
         }
 
         // ── Letter PDF rendering (Line spacing 1.15, paragraph spacing unchanged) ──
-        function renderHtmlToPdf(doc, html, mL, mR, mT, mB) {
+        function renderHtmlToPdf(doc, html, mL, mR, mT, mB, fontFamily) {
+            fontFamily = fontFamily || 'times';
             const pageW = doc.internal.pageSize.getWidth();
             const pageH = doc.internal.pageSize.getHeight();
             const maxW  = pageW - mL - mR;
@@ -5866,14 +5867,14 @@
 
             for (const block of blocks) {
                 const align = block.align || 'left';
-                const pdfLines = wrapBlockToPdfLines(doc, block.segments, maxW);
+                const pdfLines = wrapBlockToPdfLines(doc, block.segments, maxW, fontFamily);
                 for (const lineSegs of pdfLines) {
                     if (y > pageH - mB) { doc.addPage(); y = mT; }
-                    if (lineSegs.length === 0) { 
-                        y += paragraphSpacing; 
-                        continue; 
+                    if (lineSegs.length === 0) {
+                        y += paragraphSpacing;
+                        continue;
                     }
-                    renderPdfLine(doc, lineSegs, mL, y, maxW, align, pageW);
+                    renderPdfLine(doc, lineSegs, mL, y, maxW, align, pageW, fontFamily);
                     // Line spacing = 1.15 * max font size in the line
                     const maxPt = lineSegs.reduce((mx, s) => Math.max(mx, s.fontSize || 11), 11);
                     const lineHeight = maxPt * 1.5;
@@ -5960,14 +5961,15 @@
             }
         }
 
-        function wrapBlockToPdfLines(doc, segments, maxW) {
+        function wrapBlockToPdfLines(doc, segments, maxW, fontFamily) {
+            fontFamily = fontFamily || 'times';
             if (segments.length === 0) return [[]];
 
             const tokens = [];
             for (const seg of segments) {
                 const fontStyle = seg.bold && seg.italic ? 'bolditalic' : seg.bold ? 'bold' : seg.italic ? 'italic' : 'normal';
                 const fontSize = seg.fontSize || 11;
-                doc.setFont('times', fontStyle);
+                doc.setFont(fontFamily, fontStyle);
                 doc.setFontSize(fontSize);
                 const parts = seg.text.split(/(\s+)/);
                 for (const part of parts) {
@@ -6026,7 +6028,8 @@
             return segs;
         }
 
-        function renderPdfLine(doc, segs, mL, y, maxW, align, pageW) {
+        function renderPdfLine(doc, segs, mL, y, maxW, align, pageW, fontFamily) {
+            fontFamily = fontFamily || 'times';
             if (!segs || !segs.length) return;
             if (!pageW) pageW = doc.internal.pageSize.getWidth();
 
@@ -6034,7 +6037,7 @@
             const measured = segs.map(s => {
                 const fontStyle = s.bold && s.italic ? 'bolditalic' : s.bold ? 'bold' : s.italic ? 'italic' : 'normal';
                 const fontSize = s.fontSize || 11;
-                doc.setFont('times', fontStyle);
+                doc.setFont(fontFamily, fontStyle);
                 doc.setFontSize(fontSize);
                 const w = doc.getTextWidth(s.text);
                 totalW += w;
@@ -6046,7 +6049,7 @@
             else if (align === 'right') x = pageW - mL - totalW;
 
             for (const seg of measured) {
-                doc.setFont('times', seg.fontStyle);
+                doc.setFont(fontFamily, seg.fontStyle);
                 doc.setFontSize(seg.fontSize);
                 if (seg.href) {
                     doc.setTextColor(67, 56, 202);
@@ -6059,25 +6062,154 @@
             }
         }
 
-        function buildLetterPdfDoc() {
+        // ── Letter templates (visual style only — same generated letter text,
+        // different PDF presentation) ───────────────────────────────────────
+        // Mirrors the CV-template split: LETTER_TEMPLATES is the gallery list
+        // shown in the picker strip (id/name/swatch, plus anything posted
+        // through admin.html's future "Letter Templates" page — see
+        // fetchCustomLetterTemplates()); LETTER_TEMPLATE_STYLES is the actual
+        // hand-coded rendering recipe for an id. An id with a gallery card but
+        // no matching entry here safely falls back to 'default' (same
+        // resolveTemplate() pattern used for CVs), so posting a new gallery
+        // card is never blocked on the real design being ready yet.
+        const LETTER_TEMPLATES = [
+            { id: 'default',       name: 'Classic',       swatch: '#111827' },
+            { id: 'modern-sans',   name: 'Modern Sans',   swatch: '#4f46e5' },
+            { id: 'navy-classic',  name: 'Navy Accent',   swatch: '#1e3a8a' }
+        ];
+        const LETTER_TEMPLATE_STYLES = {
+            'default':      { font: 'times',     margin: 72, accentColor: null },
+            'modern-sans':  { font: 'helvetica', margin: 64, accentColor: '#4f46e5' },
+            'navy-classic': { font: 'times',     margin: 72, accentColor: '#1e3a8a' }
+        };
+        let selectedLetterTemplateId = 'default';
+
+        function hexToRgbArr(hex) {
+            const m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex || '');
+            if (!m) return [0, 0, 0];
+            return [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)];
+        }
+
+        function buildLetterPdfDoc(templateId) {
+            const style = LETTER_TEMPLATE_STYLES[templateId] || LETTER_TEMPLATE_STYLES['default'];
             const { jsPDF } = window.jspdf;
             const doc = new jsPDF({ unit: 'pt', format: 'a4' });
-            const mL = 72, mR = 72, mT = 72, mB = 72;
+            const pageW = doc.internal.pageSize.getWidth();
+            let mL = style.margin, mR = style.margin, mT = style.margin, mB = style.margin;
+
+            // A colored top bar is this template's only structural difference
+            // from the default — the letter's own text/layout stays identical,
+            // so templates stay purely about presentation, never content.
+            if (style.accentColor) {
+                const [r, g, b] = hexToRgbArr(style.accentColor);
+                doc.setFillColor(r, g, b);
+                doc.rect(0, 0, pageW, 8, 'F');
+                mT += 14; // keep the letter clear of the bar
+            }
 
             if (lastGeneratedLetterHtml) {
-                renderHtmlToPdf(doc, lastGeneratedLetterHtml, mL, mR, mT, mB);
+                renderHtmlToPdf(doc, lastGeneratedLetterHtml, mL, mR, mT, mB, style.font);
             } else if (lastGeneratedLetterText) {
                 const phone = (document.getElementById('phone') && document.getElementById('phone').value) || '';
                 const email = (document.getElementById('email') && document.getElementById('email').value) || '';
                 const html  = textToHtmlWithLinks(lastGeneratedLetterText, phone, email);
-                renderHtmlToPdf(doc, html, mL, mR, mT, mB);
+                renderHtmlToPdf(doc, html, mL, mR, mT, mB, style.font);
             }
             return doc;
         }
 
+        let letterPreviewBlobUrl = null;
+
+        function openLetterResultPage() {
+            const label = document.getElementById('letterResultPositionLabel');
+            if (label && currentJobDetail) label.textContent = currentJobDetail.title + ' at ' + currentJobDetail.company;
+            selectedLetterTemplateId = 'default';
+            renderLetterTemplateStrip();
+            updateLetterPreview();
+            document.getElementById('letterResultPage').classList.remove('hidden');
+        }
+
+        function closeLetterResultPage() {
+            document.getElementById('letterResultPage').classList.add('hidden');
+            if (letterPreviewBlobUrl) { URL.revokeObjectURL(letterPreviewBlobUrl); letterPreviewBlobUrl = null; }
+        }
+
+        function renderLetterTemplateStrip() {
+            const strip = document.getElementById('letterTemplateStrip');
+            if (!strip) return;
+            strip.innerHTML = LETTER_TEMPLATES.map(t => `
+                <button onclick="selectLetterTemplate('${t.id}')" data-letter-template-id="${t.id}"
+                    class="flex-shrink-0 w-14 flex flex-col items-center gap-1 letter-template-chip">
+                    <span class="w-14 h-14 rounded-lg border-2 flex items-center justify-center overflow-hidden ${t.id === selectedLetterTemplateId ? 'border-indigo-500' : 'border-gray-200 dark:border-gray-700'}">
+                        ${t.thumb
+                            ? `<img src="${t.thumb}" class="w-full h-full object-cover" alt="${t.name}">`
+                            : `<span class="w-full h-full" style="background:${t.swatch || '#e5e7eb'}"></span>`}
+                    </span>
+                    <span class="text-[10px] text-gray-500 dark:text-gray-400 truncate w-full text-center">${t.name}</span>
+                </button>
+            `).join('');
+        }
+
+        function selectLetterTemplate(templateId) {
+            if (templateId === selectedLetterTemplateId) return;
+            selectedLetterTemplateId = templateId;
+            document.querySelectorAll('[data-letter-template-id]').forEach(btn => {
+                const on = btn.getAttribute('data-letter-template-id') === templateId;
+                const swatch = btn.querySelector('span');
+                if (swatch) swatch.classList.toggle('border-indigo-500', on);
+                if (swatch) swatch.classList.toggle('border-gray-200', !on);
+                if (swatch) swatch.classList.toggle('dark:border-gray-700', !on);
+            });
+            updateLetterPreview();
+        }
+
+        function scrollLetterTemplateStrip(dir) {
+            const strip = document.getElementById('letterTemplateStrip');
+            if (strip) strip.scrollBy({ left: dir * 180, behavior: 'smooth' });
+        }
+
+        // Re-renders the actual downloadable PDF (not a text/HTML approximation
+        // of it) into the preview iframe, so switching templates shows exactly
+        // what "Download" will produce.
+        function updateLetterPreview() {
+            if (!lastGeneratedLetterText && !lastGeneratedLetterHtml) return;
+            const doc = buildLetterPdfDoc(selectedLetterTemplateId);
+            const blob = doc.output('blob');
+            const url = URL.createObjectURL(blob);
+            const frame = document.getElementById('letterPdfPreviewFrame');
+            if (frame) frame.src = url;
+            if (letterPreviewBlobUrl) URL.revokeObjectURL(letterPreviewBlobUrl);
+            letterPreviewBlobUrl = url;
+        }
+
+        // Templates posted through admin.html's future "Letter Templates" page
+        // (same gallery-only mechanism as CV templates — see
+        // manage-cv-templates.js) are appended after the hardcoded starter set
+        // above. An id with no matching LETTER_TEMPLATE_STYLES entry yet just
+        // renders with the default style until its real recipe is coded, same
+        // safe fallback as CV templates.
+        async function fetchCustomLetterTemplates() {
+            try {
+                const res = await fetch('/.netlify/functions/manage-letter-templates', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ action: 'list' })
+                });
+                if (!res.ok) return;
+                const data = await res.json();
+                const templates = (data && data.templates) || [];
+                if (!templates.length) return;
+                LETTER_TEMPLATES.push(...templates.map(t => ({ id: t.id, name: t.name, thumb: t.thumb })));
+                const resultPage = document.getElementById('letterResultPage');
+                if (resultPage && !resultPage.classList.contains('hidden')) renderLetterTemplateStrip();
+            } catch (e) {
+                // Offline or function unavailable — the hardcoded starter templates still work.
+            }
+        }
+        fetchCustomLetterTemplates();
+
         function downloadLetterAsPdf() {
             if (!lastGeneratedLetterText && !lastGeneratedLetterHtml) { showMessage('error', 'No letter to download.'); return; }
-            const doc = buildLetterPdfDoc();
+            const doc = buildLetterPdfDoc(selectedLetterTemplateId);
             const filename = lastGeneratedFirstName ? `${lastGeneratedFirstName}_Letter.pdf` : 'Letter.pdf';
             if (isRunningInTelegram()) {
                 sendPdfToTelegramBot(doc.output('arraybuffer'), filename);
@@ -6103,7 +6235,7 @@
             showLoadingOverlay('Merging letter with CV...');
             try {
                 const { PDFDocument } = window.PDFLib;
-                const letterDoc = buildLetterPdfDoc();
+                const letterDoc = buildLetterPdfDoc(selectedLetterTemplateId);
                 const letterPdfBytes = letterDoc.output('arraybuffer');
                 const mergedPdfDoc = await PDFDocument.create();
                 const letterPdfDoc = await PDFDocument.load(letterPdfBytes);
@@ -7257,32 +7389,57 @@
                 <p class="text-sm text-gray-500 font-medium dark:text-gray-400">Writing your letter…</p>
             </div>
 
-            <!-- Step 3: result -->
-            <div id="jobLetterResultStep" class="hidden">
-                <div class="bg-gray-50 border border-gray-100 rounded-xl p-4 max-h-72 overflow-y-auto dark:bg-gray-800 dark:border-gray-700">
-                    <pre id="jobLetterResultText" class="text-xs text-gray-700 whitespace-pre-wrap font-sans dark:text-gray-200"></pre>
-                </div>
-                <div class="flex gap-1.5 mt-4 flex-wrap">
-                    <button onclick="downloadLetterAsPdf()" class="letter-action-btn bg-indigo-500 text-white hover:bg-indigo-600 flex-1 justify-center">
-                        <svg class="w-3 h-3 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
-                        Download
-                    </button>
-                    <button onclick="openEditPopup()" class="letter-action-btn bg-gray-100 text-gray-700 hover:bg-gray-200 flex-1 justify-center dark:bg-gray-800 dark:hover:bg-gray-700 dark:text-gray-200">
-                        <svg class="w-3 h-3 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
-                        Edit
-                    </button>
-                    <button onclick="mergeLetterTextWithCv()" class="letter-action-btn bg-amber-500 text-white hover:bg-amber-600 flex-1 justify-center">
-                        <svg class="w-3 h-3 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
-                        Merge with CV
-                    </button>
-                </div>
-                <button onclick="copyJobLetterText()" class="w-full mt-2 flex items-center justify-center gap-1 text-xs text-gray-400 hover:text-indigo-600 transition py-1 dark:text-gray-500">
-                    <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
-                    Copy text
-                </button>
-            </div>
-
         </div>
+    </div>
+</div>
+
+<!-- Application Letter — result, now a full page (not a popup step), opened
+     once generation succeeds (see generateLetterForJob()). Shows the letter
+     exactly as it will download — a live, re-rendered PDF, not a text
+     preview — with a template strip at the bottom so switching templates
+     visibly redraws the same PDF in that style before downloading. -->
+<div id="letterResultPage" class="hidden fixed inset-0 bg-white z-[9992] flex flex-col dark:bg-gray-900">
+    <div class="flex-shrink-0 bg-white border-b border-gray-100 px-5 py-4 flex items-center justify-between dark:bg-gray-900 dark:border-gray-700">
+        <div class="flex items-center gap-3 min-w-0">
+            <button onclick="closeLetterResultPage()" class="flex-shrink-0 text-gray-400 hover:text-gray-600 dark:text-gray-500" aria-label="Back">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+            </button>
+            <div class="min-w-0">
+                <p class="text-xs font-bold text-indigo-500 uppercase tracking-wide">Application Letter</p>
+                <h3 class="text-base font-bold text-gray-800 truncate dark:text-gray-100" id="letterResultPositionLabel"></h3>
+            </div>
+        </div>
+        <div class="flex items-center gap-1 flex-shrink-0">
+            <button onclick="openEditPopup()" title="Edit" class="w-8 h-8 flex items-center justify-center rounded-full text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:text-gray-500 dark:hover:bg-gray-800">
+                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
+            </button>
+            <button onclick="mergeLetterTextWithCv()" title="Merge with CV" class="w-8 h-8 flex items-center justify-center rounded-full text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:text-gray-500 dark:hover:bg-gray-800">
+                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+            </button>
+            <button onclick="copyJobLetterText()" title="Copy text" class="w-8 h-8 flex items-center justify-center rounded-full text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:text-gray-500 dark:hover:bg-gray-800">
+                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+            </button>
+        </div>
+    </div>
+
+    <div class="flex-1 min-h-0 bg-gray-100 dark:bg-gray-950">
+        <iframe id="letterPdfPreviewFrame" class="w-full h-full border-0" title="Letter preview"></iframe>
+    </div>
+
+    <div class="flex-shrink-0 bg-white border-t border-gray-100 px-3 pt-3 pb-3 dark:bg-gray-900 dark:border-gray-700">
+        <div class="flex items-center gap-2 mb-3">
+            <button onclick="scrollLetterTemplateStrip(-1)" class="flex-shrink-0 w-7 h-7 flex items-center justify-center rounded-full bg-gray-100 text-gray-500 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-400" aria-label="Previous templates">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+            </button>
+            <div id="letterTemplateStrip" class="flex-1 flex gap-2 overflow-x-auto scroll-smooth" style="scrollbar-width:none;"></div>
+            <button onclick="scrollLetterTemplateStrip(1)" class="flex-shrink-0 w-7 h-7 flex items-center justify-center rounded-full bg-gray-100 text-gray-500 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-400" aria-label="More templates">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+            </button>
+        </div>
+        <button onclick="downloadLetterAsPdf()" class="w-full bg-indigo-500 text-white py-2.5 rounded-full text-sm font-semibold hover:bg-indigo-600 transition-colors flex items-center justify-center gap-1.5">
+            <svg class="w-4 h-4 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+            Download
+        </button>
     </div>
 </div>
 
