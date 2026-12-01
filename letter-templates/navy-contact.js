@@ -2,11 +2,12 @@
 //
 // Hand-coded recipe for the "Navy Contact" application-letter template —
 // modeled closely on a Canva cover-letter design the user shared as a
-// reference screenshot: a big bold navy name header with an italic
-// subtitle underneath, a thin rule, a "SUBJECT: ... " / date row, the
-// letter body, a "Kind regards," signature block, and a footer row of
-// small circular icon badges (phone / email / address) pinned near the
-// bottom of the page.
+// reference screenshot: a big bold navy name header, a thin rule, a
+// "SUBJECT: ... " / date row (wraps onto its own line if the subject is
+// too long to share a row with the date), the letter body, a
+// "Kind regards," line followed by blank space for the applicant to
+// print and sign by hand, and a footer row of small circular icon
+// badges (phone / email / address) pinned near the bottom of the page.
 //
 // This one is NOT just a font/margin/accentColor recipe like
 // letter-templates/default.js — the layout itself is structurally
@@ -40,14 +41,13 @@
 //
 // Known simplifications vs. the reference screenshot (documented rather
 // than silently guessed at):
-//   - The subtitle under the name is the job title being applied for
-//     (currentJobDetail.title), since this app doesn't store a separate
-//     "your professional headline" field the way the reference image's
-//     sample content implied one.
-//   - The signature is rendered in italic serif as a stand-in for a true
-//     handwritten/cursive look — no script font is embedded in this PDF
-//     engine today. Swappable later for an embedded font without
-//     changing anything else here.
+//   - No italic subtitle under the name — the reference image's sample
+//     content repeated the role both there and in the "SUBJECT: ..."
+//     line; per user feedback that was redundant, so this template only
+//     states the role once, in the subject line.
+//   - No auto-drawn signature — per user feedback, "Kind regards," is
+//     followed by blank space instead, for the applicant to print the
+//     letter and sign it by hand.
 //   - The footer icons are simple flat vector shapes (filled circle +
 //     dot/line for phone, circle + stroked envelope for email, circle +
 //     pin-drop for location) rather than a literal icon-font glyph,
@@ -64,7 +64,6 @@ window.LETTER_TEMPLATES_LIB['navy-contact'] = {
         const phone    = (ctx.phone || '').trim();
         const email    = (ctx.email || '').trim();
         const address  = (ctx.address || '').trim();
-        const jobTitle = (ctx.jobTitle || '').trim();
 
         const pageW = doc.internal.pageSize.getWidth();
         const pageH = doc.internal.pageSize.getHeight();
@@ -72,7 +71,6 @@ window.LETTER_TEMPLATES_LIB['navy-contact'] = {
         const maxW = pageW - mL - mR;
 
         const NAVY      = [22, 50, 74];
-        const SUBTITLE  = [91, 122, 136];
         const TEXT      = [45, 52, 61];
         const RULE      = [209, 213, 219];
         const ACCENT    = [58, 134, 199];
@@ -83,21 +81,15 @@ window.LETTER_TEMPLATES_LIB['navy-contact'] = {
 
         // ── Name header (bold, navy, wraps onto its own lines like the
         // reference image's two-line name) ──────────────────────────────
+        // No subtitle under the name: the position being applied for
+        // already appears in the "SUBJECT: ..." line below, and showing it
+        // twice (once here, once there) was redundant — removed per user
+        // feedback.
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(27);
         doc.setTextColor(NAVY[0], NAVY[1], NAVY[2]);
         const nameLines = wrapPlainTextLines(doc, fullName, maxW, 'helvetica', 'bold', 27);
         nameLines.forEach(words => { doc.text(words.join(' '), mL, y); y += 30; });
-
-        // ── Subtitle (the role being applied for) ───────────────────────
-        if (jobTitle) {
-            y += 4;
-            doc.setFont('helvetica', 'italic');
-            doc.setFontSize(13);
-            doc.setTextColor(SUBTITLE[0], SUBTITLE[1], SUBTITLE[2]);
-            doc.text(jobTitle, mL, y);
-            y += 12;
-        }
 
         y += 14;
         doc.setDrawColor(RULE[0], RULE[1], RULE[2]);
@@ -106,48 +98,66 @@ window.LETTER_TEMPLATES_LIB['navy-contact'] = {
         y += 28;
 
         // ── "SUBJECT: ..." / date row ────────────────────────────────────
-        doc.setFont('helvetica', 'bold');
-        doc.setFontSize(10.5);
-        doc.setTextColor(TEXT[0], TEXT[1], TEXT[2]);
-        doc.text('SUBJECT: ' + parsed.subjectText, mL, y);
+        // Wraps onto its own line(s) instead of always sharing a row with
+        // the date — a long subject (e.g. "Customer Service Officer") used
+        // to run straight into the date and overlap it.
+        const SUBJ_SIZE = 11;
+        const subjectLabel = 'SUBJECT: ' + parsed.subjectText;
+        const subjLines = wrapPlainTextLines(doc, subjectLabel, maxW, 'helvetica', 'bold', SUBJ_SIZE);
 
         const dateStr = new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
         doc.setFont('helvetica', 'normal');
+        doc.setFontSize(SUBJ_SIZE);
         const dateW = doc.getTextWidth(dateStr);
-        doc.text(dateStr, pageW - mR - dateW, y);
-        y += 26;
+
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(SUBJ_SIZE);
+        doc.setTextColor(TEXT[0], TEXT[1], TEXT[2]);
+        const firstLineW = doc.getTextWidth(subjLines[0].join(' '));
+        const fitsSameRow = subjLines.length === 1 && firstLineW + 24 + dateW <= maxW;
+
+        if (fitsSameRow) {
+            doc.text(subjLines[0].join(' '), mL, y);
+            doc.setFont('helvetica', 'normal');
+            doc.text(dateStr, pageW - mR - dateW, y);
+            y += 24;
+        } else {
+            subjLines.forEach(words => {
+                doc.setFont('helvetica', 'bold');
+                doc.setFontSize(SUBJ_SIZE);
+                doc.text(words.join(' '), mL, y);
+                y += 16;
+            });
+            doc.setFont('helvetica', 'normal');
+            doc.text(dateStr, pageW - mR - dateW, y);
+            y += 24;
+        }
 
         // ── Greeting ──────────────────────────────────────────────────────
         doc.setFont('helvetica', 'normal');
-        doc.setFontSize(10.5);
+        doc.setFontSize(11.5);
         doc.setTextColor(TEXT[0], TEXT[1], TEXT[2]);
         doc.text(parsed.greeting, mL, y);
-        y += 22;
+        y += 24;
 
         // ── Body paragraphs, justified ────────────────────────────────────
-        const bottomReserve = 150; // room left for "Kind regards," + signature + footer
+        const bottomReserve = 150; // room left for "Kind regards," + signature space + footer
         for (const para of parsed.bodyParagraphs) {
             if (y > pageH - bottomReserve) { doc.addPage(); y = 72; }
-            y = drawJustifiedParagraph(doc, para, mL, y, maxW, 'helvetica', 10.5, TEXT, 15.5, false);
+            y = drawJustifiedParagraph(doc, para, mL, y, maxW, 'helvetica', 11.5, TEXT, 17, false);
             y += 14;
         }
 
-        // ── Sign-off + signature ──────────────────────────────────────────
+        // ── Sign-off, left blank for the applicant to sign by hand ───────
         y += 8;
         doc.setFont('helvetica', 'normal');
-        doc.setFontSize(10.5);
+        doc.setFontSize(11.5);
         doc.setTextColor(TEXT[0], TEXT[1], TEXT[2]);
         doc.text('Kind regards,', mL, y);
-        y += 36;
-
-        doc.setFont('times', 'italic');
-        doc.setFontSize(20);
-        doc.setTextColor(40, 40, 40);
-        doc.text(fullName, mL, y);
-        y += 18;
+        y += 54; // blank space to print and sign by hand — no auto-drawn signature
 
         doc.setFont('helvetica', 'bold');
-        doc.setFontSize(10.5);
+        doc.setFontSize(11.5);
         doc.setTextColor(TEXT[0], TEXT[1], TEXT[2]);
         doc.text(fullName, mL, y);
 
@@ -164,7 +174,7 @@ window.LETTER_TEMPLATES_LIB['navy-contact'] = {
             doc.line(mL, footerY - 24, pageW - mR, footerY - 24);
 
             doc.setFont('helvetica', 'normal');
-            doc.setFontSize(9.5);
+            doc.setFontSize(10.5);
             const r = 8;
             let cx = mL + r;
             items.forEach(item => {
