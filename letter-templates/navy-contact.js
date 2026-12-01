@@ -149,17 +149,20 @@ window.LETTER_TEMPLATES_LIB['navy-contact'] = {
         }
 
         // ── Sign-off, left blank for the applicant to sign by hand ───────
+        // Right-aligned (both "Kind regards," and the printed name below
+        // it), matching the reference image's closing block.
         y += 8;
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(11.5);
         doc.setTextColor(TEXT[0], TEXT[1], TEXT[2]);
-        doc.text('Kind regards,', mL, y);
+        const closingLabel = 'Kind regards,';
+        doc.text(closingLabel, pageW - mR - doc.getTextWidth(closingLabel), y);
         y += 54; // blank space to print and sign by hand — no auto-drawn signature
 
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(11.5);
         doc.setTextColor(TEXT[0], TEXT[1], TEXT[2]);
-        doc.text(fullName, mL, y);
+        doc.text(fullName, pageW - mR - doc.getTextWidth(fullName), y);
 
         // ── Footer contact band, pinned near the bottom of the page ──────
         const items = [];
