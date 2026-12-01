@@ -6118,8 +6118,6 @@
             return doc;
         }
 
-        let letterPreviewBlobUrl = null;
-
         function openLetterResultPage() {
             const label = document.getElementById('letterResultPositionLabel');
             if (label && currentJobDetail) label.textContent = currentJobDetail.title + ' at ' + currentJobDetail.company;
@@ -6131,8 +6129,12 @@
 
         function closeLetterResultPage() {
             document.getElementById('letterResultPage').classList.add('hidden');
-            if (letterPreviewBlobUrl) { URL.revokeObjectURL(letterPreviewBlobUrl); letterPreviewBlobUrl = null; }
         }
+
+        // Guards against a slow previous render finishing after a newer one
+        // was already requested (e.g. clicking two templates quickly) and
+        // overwriting the canvases with stale pages.
+        let letterPreviewRenderToken = 0;
 
         function renderLetterTemplateStrip() {
             const strip = document.getElementById('letterTemplateStrip');
@@ -6169,17 +6171,52 @@
         }
 
         // Re-renders the actual downloadable PDF (not a text/HTML approximation
-        // of it) into the preview iframe, so switching templates shows exactly
-        // what "Download" will produce.
-        function updateLetterPreview() {
+        // of it) into the preview area, so switching templates shows exactly
+        // what "Download" will produce. Drawn page-by-page onto <canvas>
+        // elements with pdf.js instead of handed to an <iframe src="blob:...">,
+        // because Telegram's in-app browser has no native PDF viewer and
+        // leaves that blank (see the comment on #letterPdfPreviewWrap).
+        async function updateLetterPreview() {
             if (!lastGeneratedLetterText && !lastGeneratedLetterHtml) return;
+            const myToken = ++letterPreviewRenderToken;
+            const wrap = document.getElementById('letterPdfPreviewWrap');
+            if (!wrap) return;
+
             const doc = buildLetterPdfDoc(selectedLetterTemplateId);
-            const blob = doc.output('blob');
-            const url = URL.createObjectURL(blob);
-            const frame = document.getElementById('letterPdfPreviewFrame');
-            if (frame) frame.src = url;
-            if (letterPreviewBlobUrl) URL.revokeObjectURL(letterPreviewBlobUrl);
-            letterPreviewBlobUrl = url;
+            const arrayBuffer = doc.output('arraybuffer');
+
+            try {
+                ensurePdfWorker();
+                const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+                if (myToken !== letterPreviewRenderToken) return; // superseded
+
+                const frag = document.createDocumentFragment();
+                const targetWidth = Math.min(wrap.clientWidth - 32, 700) || 500;
+                for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+                    const page = await pdf.getPage(pageNum);
+                    const baseViewport = page.getViewport({ scale: 1 });
+                    const scale = (targetWidth / baseViewport.width) * 2; // 2x for crisp text
+                    const viewport = page.getViewport({ scale });
+                    const canvas = document.createElement('canvas');
+                    canvas.width = viewport.width;
+                    canvas.height = viewport.height;
+                    canvas.style.width = Math.round(viewport.width / 2) + 'px';
+                    canvas.style.height = Math.round(viewport.height / 2) + 'px';
+                    canvas.className = 'bg-white shadow-sm rounded-sm';
+                    const ctx = canvas.getContext('2d');
+                    await page.render({ canvasContext: ctx, viewport }).promise;
+                    if (myToken !== letterPreviewRenderToken) return; // superseded mid-render
+                    frag.appendChild(canvas);
+                }
+                if (myToken !== letterPreviewRenderToken) return;
+                wrap.innerHTML = '';
+                wrap.appendChild(frag);
+            } catch (e) {
+                console.error('Letter preview render failed:', e);
+                if (myToken === letterPreviewRenderToken) {
+                    wrap.innerHTML = '<p class="text-sm text-gray-400 px-6 text-center">Preview unavailable — use Download to view the letter.</p>';
+                }
+            }
         }
 
         // Templates posted through admin.html's future "Letter Templates" page
@@ -7422,8 +7459,16 @@
         </div>
     </div>
 
-    <div class="flex-1 min-h-0 bg-gray-100 dark:bg-gray-950">
-        <iframe id="letterPdfPreviewFrame" class="w-full h-full border-0" title="Letter preview"></iframe>
+    <div id="letterPdfPreviewWrap" class="flex-1 min-h-0 bg-gray-100 dark:bg-gray-950 overflow-y-auto flex flex-col items-center py-4 gap-3">
+        <!-- Rendered page-by-page onto <canvas> elements via pdf.js (see
+             updateLetterPreview()) rather than shown through an <iframe src="blob:...">.
+             Telegram's in-app browser (this page is opened inside the Telegram
+             Mini App webview — see the Telegram.WebApp script above) has no
+             built-in PDF viewer plugin, so a blob: PDF handed to an <iframe>
+             renders a blank page there even though it works fine in a normal
+             desktop/mobile Chrome tab. Drawing the pages ourselves with the
+             pdf.js engine already used elsewhere in this file (see
+             rasterisePdfToImageFiles) sidesteps that entirely. -->
     </div>
 
     <div class="flex-shrink-0 bg-white border-t border-gray-100 px-3 pt-3 pb-3 dark:bg-gray-900 dark:border-gray-700">
