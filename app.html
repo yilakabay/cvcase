@@ -513,6 +513,14 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" defer></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
+    <!-- Letter template library — one small file per template (see
+         letter-templates/default.js). Deliberately NOT `defer`: it must
+         finish running before the main inline script below builds
+         LETTER_TEMPLATES from window.LETTER_TEMPLATES_LIB at its top level,
+         and a deferred script wouldn't run until after this inline script
+         already had. Add a new <script src="letter-templates/<id>.js"></script>
+         line here (same, no defer) for each new template. -->
+    <script src="letter-templates/default.js"></script>
     <script>
         let userId = null;
         let userBalance = 0; // CT balance (1 CT = 1 real AI token). Display only — the server is the only one that ever changes it.
@@ -6064,24 +6072,24 @@
 
         // ── Letter templates (visual style only — same generated letter text,
         // different PDF presentation) ───────────────────────────────────────
-        // Mirrors the CV-template split: LETTER_TEMPLATES is the gallery list
-        // shown in the picker strip (id/name/swatch, plus anything posted
-        // through admin.html's future "Letter Templates" page — see
-        // fetchCustomLetterTemplates()); LETTER_TEMPLATE_STYLES is the actual
-        // hand-coded rendering recipe for an id. An id with a gallery card but
-        // no matching entry here safely falls back to 'default' (same
-        // resolveTemplate() pattern used for CVs), so posting a new gallery
-        // card is never blocked on the real design being ready yet.
-        const LETTER_TEMPLATES = [
-            { id: 'default',       name: 'Classic',       swatch: '#111827' },
-            { id: 'modern-sans',   name: 'Modern Sans',   swatch: '#4f46e5' },
-            { id: 'navy-classic',  name: 'Navy Accent',   swatch: '#1e3a8a' }
-        ];
-        const LETTER_TEMPLATE_STYLES = {
-            'default':      { font: 'times',     margin: 72, accentColor: null },
-            'modern-sans':  { font: 'helvetica', margin: 64, accentColor: '#4f46e5' },
-            'navy-classic': { font: 'times',     margin: 72, accentColor: '#1e3a8a' }
-        };
+        // Mirrors the CV-template split: each template's hand-coded recipe
+        // (font, margin, accent bar) lives in its own small file under
+        // letter-templates/ (see letter-templates/default.js), which
+        // registers itself into window.LETTER_TEMPLATES_LIB. LETTER_TEMPLATES
+        // below is just that library turned into the ordered gallery-strip
+        // list; a 'pinned' entry is always-first and permanent (currently
+        // only 'default'). Anything posted through admin.html's "Letter
+        // Templates" page (see fetchCustomLetterTemplates()) is inserted
+        // right after the pinned entries, newest closest to them — never
+        // appended to the end and never ahead of a pinned one. An id with a
+        // gallery card but no matching letter-templates/<id>.js recipe yet
+        // safely falls back to 'default' (same resolveTemplate() pattern
+        // used for CVs), so posting a new gallery card is never blocked on
+        // the real design being ready yet.
+        const LETTER_TEMPLATES = Object.keys(window.LETTER_TEMPLATES_LIB || {}).map(id => {
+            const lib = window.LETTER_TEMPLATES_LIB[id];
+            return { id, name: lib.name, swatch: lib.swatch, pinned: !!lib.pinned };
+        });
         let selectedLetterTemplateId = 'default';
 
         function hexToRgbArr(hex) {
@@ -6091,7 +6099,9 @@
         }
 
         function buildLetterPdfDoc(templateId) {
-            const style = LETTER_TEMPLATE_STYLES[templateId] || LETTER_TEMPLATE_STYLES['default'];
+            const lib = (window.LETTER_TEMPLATES_LIB && window.LETTER_TEMPLATES_LIB[templateId])
+                || window.LETTER_TEMPLATES_LIB['default'];
+            const style = lib.style;
             const { jsPDF } = window.jspdf;
             const doc = new jsPDF({ unit: 'pt', format: 'a4' });
             const pageW = doc.internal.pageSize.getWidth();
@@ -6219,12 +6229,17 @@
             }
         }
 
-        // Templates posted through admin.html's future "Letter Templates" page
-        // (same gallery-only mechanism as CV templates — see
-        // manage-cv-templates.js) are appended after the hardcoded starter set
-        // above. An id with no matching LETTER_TEMPLATE_STYLES entry yet just
-        // renders with the default style until its real recipe is coded, same
-        // safe fallback as CV templates.
+        // Templates posted through admin.html's "Letter Templates" page (same
+        // gallery-only mechanism as CV templates — see manage-cv-templates.js)
+        // are inserted right after the pinned entries (currently just
+        // 'default'), never appended to the end — so the newest one you post
+        // always lands right next to the default, bumping anything posted
+        // before it further back. The server already returns them newest
+        // first, so inserting that whole batch as one block right after the
+        // pinned entries keeps them in that same newest-first order. An id
+        // with no matching letter-templates/<id>.js recipe yet just renders
+        // with the default style until its real recipe is coded, same safe
+        // fallback as CV templates.
         async function fetchCustomLetterTemplates() {
             try {
                 const res = await fetch('/.netlify/functions/manage-letter-templates', {
@@ -6235,11 +6250,12 @@
                 const data = await res.json();
                 const templates = (data && data.templates) || [];
                 if (!templates.length) return;
-                LETTER_TEMPLATES.push(...templates.map(t => ({ id: t.id, name: t.name, thumb: t.thumb })));
+                const pinnedCount = LETTER_TEMPLATES.filter(t => t.pinned).length;
+                LETTER_TEMPLATES.splice(pinnedCount, 0, ...templates.map(t => ({ id: t.id, name: t.name, thumb: t.thumb })));
                 const resultPage = document.getElementById('letterResultPage');
                 if (resultPage && !resultPage.classList.contains('hidden')) renderLetterTemplateStrip();
             } catch (e) {
-                // Offline or function unavailable — the hardcoded starter templates still work.
+                // Offline or function unavailable — the pinned default template still works.
             }
         }
         fetchCustomLetterTemplates();

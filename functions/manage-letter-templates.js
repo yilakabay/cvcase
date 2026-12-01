@@ -7,16 +7,21 @@
 // same moment. This is deliberately decoupled from the actual rendering
 // code, same pattern as functions/manage-cv-templates.js:
 //
-//   - The real visual recipe for a template (font, margins, accent color —
-//     see app.html's LETTER_TEMPLATE_STYLES) is still hand-coded and
-//     registered there. That part still needs a real code change + deploy.
+//   - The real visual recipe for a template (font, margins, accent color) is
+//     still a hand-written file at letter-templates/<id>.js, registered with
+//     its own <script> tag in app.html (see letter-templates/default.js) —
+//     that part still needs a real code change + deploy.
 //   - This endpoint only controls what shows up in the template strip and
-//     under what id/name/thumbnail. Until a matching LETTER_TEMPLATE_STYLES
-//     entry is added, app.html's buildLetterPdfDoc() quietly falls back to
+//     under what id/name/thumbnail. Until a matching letter-templates/<id>.js
+//     file is added, app.html's buildLetterPdfDoc() quietly falls back to
 //     the 'default' style for that id — so posting the strip card first and
 //     wiring up the real design afterward is safe; nothing breaks for a
 //     user who picks it in the meantime, they just get the default style
 //     until the real one ships.
+//   - A posted template is inserted right after the pinned entries (the
+//     hand-coded ones with pinned:true, currently just 'default'), newest
+//     first — never appended to the end. See app.html's
+//     fetchCustomLetterTemplates().
 //
 // 'list'   → public (no admin token) — app.html calls this on load and
 //            appends the result to its hardcoded LETTER_TEMPLATES array.
@@ -40,9 +45,10 @@ function isValidThumbDataUri(thumb) {
   return /^data:image\/(png|jpe?g|webp);base64,/.test(thumb);
 }
 
-// templateId becomes the id app.html's LETTER_TEMPLATE_STYLES will
+// templateId becomes the id a future letter-templates/<id>.js file will
 // eventually key on, so keep it to the same shape a developer would type
-// as a JS object key: lowercase letters, digits and hyphens only.
+// as a JS object key / filename slug: lowercase letters, digits and
+// hyphens only.
 function isValidTemplateId(id) {
   return typeof id === 'string' && /^[a-z0-9][a-z0-9-]{1,40}$/.test(id);
 }
