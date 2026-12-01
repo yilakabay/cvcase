@@ -521,6 +521,7 @@
          already had. Add a new <script src="letter-templates/<id>.js"></script>
          line here (same, no defer) for each new template. -->
     <script src="letter-templates/default.js"></script>
+    <script src="letter-templates/navy-contact.js"></script>
     <script>
         let userId = null;
         let userBalance = 0; // CT balance (1 CT = 1 real AI token). Display only — the server is the only one that ever changes it.
@@ -6101,9 +6102,31 @@
         function buildLetterPdfDoc(templateId) {
             const lib = (window.LETTER_TEMPLATES_LIB && window.LETTER_TEMPLATES_LIB[templateId])
                 || window.LETTER_TEMPLATES_LIB['default'];
-            const style = lib.style;
             const { jsPDF } = window.jspdf;
             const doc = new jsPDF({ unit: 'pt', format: 'a4' });
+
+            // A structurally different template (its own header/footer, not
+            // just a font/margin/accent-bar tweak — see
+            // letter-templates/navy-contact.js) registers a renderFull(doc, ctx)
+            // function instead of a `style` object, and draws the whole page
+            // itself. Everything else below is the shared generic path used
+            // by style-only templates like letter-templates/default.js.
+            if (typeof lib.renderFull === 'function') {
+                const rawText = lastGeneratedLetterHtml
+                    ? editorHtmlToPlainText(lastGeneratedLetterHtml)
+                    : (lastGeneratedLetterText || '');
+                lib.renderFull(doc, {
+                    fullName: (document.getElementById('fullName') && document.getElementById('fullName').value) || '',
+                    phone:    (document.getElementById('phone')    && document.getElementById('phone').value)    || '',
+                    email:    (document.getElementById('email')    && document.getElementById('email').value)    || '',
+                    address:  (document.getElementById('address')  && document.getElementById('address').value)  || '',
+                    jobTitle: (currentJobDetail && currentJobDetail.title) || '',
+                    rawText
+                });
+                return doc;
+            }
+
+            const style = lib.style;
             const pageW = doc.internal.pageSize.getWidth();
             let mL = style.margin, mR = style.margin, mT = style.margin, mB = style.margin;
 
