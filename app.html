@@ -521,7 +521,13 @@
          already had. Add a new <script src="letter-templates/<id>.js"></script>
          line here (same, no defer) for each new template. -->
     <script src="letter-templates/default.js"></script>
+    <!-- Shared word-wrap/justify/contact-icon/text-parsing helpers used by
+         every structurally custom template (ones with their own renderFull,
+         like navy-contact.js and navy-banner.js below). Loaded once, also
+         NOT deferred, before any template file that calls these functions. -->
+    <script src="letter-templates/_shared.js"></script>
     <script src="letter-templates/navy-contact.js"></script>
+    <script src="letter-templates/navy-banner.js"></script>
     <script>
         let userId = null;
         let userBalance = 0; // CT balance (1 CT = 1 real AI token). Display only — the server is the only one that ever changes it.
