@@ -6273,8 +6273,23 @@
                 const data = await res.json();
                 const templates = (data && data.templates) || [];
                 if (!templates.length) return;
-                const pinnedCount = LETTER_TEMPLATES.filter(t => t.pinned).length;
-                LETTER_TEMPLATES.splice(pinnedCount, 0, ...templates.map(t => ({ id: t.id, name: t.name, thumb: t.thumb })));
+                // A posted card whose id matches an existing (pinned) entry —
+                // e.g. posting a real thumbnail for 'default' — updates that
+                // entry's thumbnail in place instead of adding a second,
+                // duplicate card with the same id.
+                const newOnes = [];
+                templates.forEach(t => {
+                    const existing = LETTER_TEMPLATES.find(e => e.id === t.id);
+                    if (existing) {
+                        existing.thumb = t.thumb;
+                    } else {
+                        newOnes.push({ id: t.id, name: t.name, thumb: t.thumb });
+                    }
+                });
+                if (newOnes.length) {
+                    const pinnedCount = LETTER_TEMPLATES.filter(t => t.pinned).length;
+                    LETTER_TEMPLATES.splice(pinnedCount, 0, ...newOnes);
+                }
                 const resultPage = document.getElementById('letterResultPage');
                 if (resultPage && !resultPage.classList.contains('hidden')) renderLetterTemplateStrip();
             } catch (e) {
