@@ -114,6 +114,39 @@ exports.handler = async (event, context) => {
     return { statusCode: 400, body: JSON.stringify({ error: 'Please specify the position you are applying for.' }) };
   }
 
+  // ── Handler-wide wall-clock deadline ──────────────────────────────────────
+  // ROOT CAUSE of intermittent "Letter generation failed." with NO specific
+  // reason shown (the frontend's generic fallback text, which only appears
+  // when the response body wasn't valid JSON at all — see app.html's
+  // friendlyError()/jobLetterGenerate()): this handler can make up to THREE
+  // sequential runBilledChat→callAI round trips (the original generation,
+  // plus up to MAX_CONTINUATIONS=2 more when finish_reason:'length'), and
+  // until now none of them were time-budgeted — each one defaulted to
+  // callAI's own internal 20000ms total-retry budget. Three full 20s calls
+  // back to back can take up to ~60s, but this app's real observed Netlify
+  // function execution ceiling is ~27-30s (confirmed repeatedly in
+  // refine-job-posting.js/cv-chat.mjs, which both budget to it already —
+  // see refine-job-posting.js's HANDLER_DEADLINE_MS comment). Once a
+  // continuation round pushed total elapsed time past that real ceiling,
+  // Netlify killed the function mid-flight and returned a non-JSON
+  // (gateway/HTML) error response — app.html's `res.json().catch(() => ({}))`
+  // silently swallowed that into `{}`, so `genData.error` was undefined and
+  // friendlyError() fell back to the bare default text, with nothing in the
+  // Netlify function logs either (this app's observability has repeatedly
+  // shown empty log arrays for killed invocations — see ai-billing.js's
+  // classifyError() comment). Fixed the same way refine-job-posting.js and
+  // cv-chat.mjs already do: track real elapsed time from the start of this
+  // handler, budget each AI call to whatever's actually left of a safe
+  // 27000ms deadline (matching those functions' battle-tested value), and
+  // stop requesting further continuations once there isn't enough of that
+  // budget left for one to have a real chance of finishing — delivering
+  // whatever letter text has been generated so far instead of risking a
+  // silent kill with no response at all.
+  const handlerStarted = Date.now();
+  const HANDLER_DEADLINE_MS = 27000;
+  const MIN_TIME_FOR_CONTINUATION_MS = 6000; // a continuation round needs a real chance to finish, not a token gesture
+  function timeLeft() { return HANDLER_DEADLINE_MS - (Date.now() - handlerStarted); }
+
   try {
     // Log-in check FIRST — before we download any URL or spend anything.
     const db   = await getDb();
@@ -265,7 +298,8 @@ exports.handler = async (event, context) => {
       preAuth: { db, user },
       messages,
       maxTokens: 1400,
-      temperature: 1.1
+      temperature: 1.1,
+      timeoutMs: Math.max(3000, timeLeft() - 500)
     });
 
     let fullText = result.text;
@@ -274,6 +308,11 @@ exports.handler = async (event, context) => {
 
     const MAX_CONTINUATIONS = 2;
     for (let round = 0; round < MAX_CONTINUATIONS && result.finishReason === 'length'; round++) {
+      const remaining = timeLeft();
+      if (remaining < MIN_TIME_FOR_CONTINUATION_MS) {
+        console.error(`generate-letter: skipping continuation ${round + 1}/${MAX_CONTINUATIONS} for ${userId} — only ${remaining}ms left of the handler's own deadline; delivering what was generated so far instead of risking a silent kill.`);
+        break;
+      }
       console.log(`Letter generation truncated (finish_reason:length), requesting continuation ${round + 1}/${MAX_CONTINUATIONS} for ${userId}`);
       messages.push({ role: 'assistant', content: result.text });
       messages.push({ role: 'user', content: 'Your reply was cut off before the letter was finished. Continue writing EXACTLY where you left off — do not repeat anything already written, do not restart or re-greet, just pick up mid-sentence/mid-word if needed and finish the letter per the original instructions.' });
@@ -284,7 +323,8 @@ exports.handler = async (event, context) => {
         preAuth: { db, user },
         messages,
         maxTokens: 1400,
-        temperature: 1.1
+        temperature: 1.1,
+        timeoutMs: Math.max(3000, timeLeft() - 500)
       });
       fullText += result.text;
       totalTokensUsed += result.tokensUsed;
@@ -305,16 +345,17 @@ exports.handler = async (event, context) => {
     return { statusCode: 200, body: JSON.stringify({ letterText, tokensUsed: totalTokensUsed, tokenBalance }) };
 
   } catch (error) {
-    if (error instanceof AIError) return errorResponse(error);
-    console.error('Letter generation error:', error);
     // Never forward raw provider errors to the browser — they are technical
-    // and can leak details. The real error is logged above for debugging.
-    let errorMessage = 'We are unable to generate your letter right now. ';
+    // and can leak details. errorResponse() logs the real error server-side
+    // and appends a short, safe "(ref: ...)" code (see ai-billing.js's
+    // classifyError()) so a user who reports a failure can give us something
+    // more specific than "it failed" — this app's Netlify observability has
+    // repeatedly shown empty log arrays for killed invocations, so that
+    // visible code is often the only real signal we get.
+    let fallbackMessage = 'We are unable to generate your letter right now. Please try again in a moment.';
     if (error.name === 'AbortError' || (error.message && /timeout|timed out/i.test(error.message))) {
-      errorMessage += 'The request took too long. Please try again.';
-    } else {
-      errorMessage += 'Please try again in a moment.';
+      fallbackMessage = 'We are unable to generate your letter right now. The request took too long. Please try again.';
     }
-    return { statusCode: 500, body: JSON.stringify({ error: errorMessage }) };
+    return errorResponse(error, fallbackMessage);
   }
 };

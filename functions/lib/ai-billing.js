@@ -400,7 +400,17 @@ async function deductTokens(db, userId, amount, meta) {
 //   validate(text) — optional. Return the parsed value, or throw if the answer
 //                 is unusable. An unusable answer is retried once and NOT charged.
 //   preAuth     — optional { db, user } if the caller already authenticated.
-async function runBilledChat({ userId, sessionToken, feature, messages, maxTokens, temperature, json, validate, free, preAuth }) {
+//   timeoutMs/attempts — optional passthrough to callAI(), for a caller that
+//                 needs to budget its OWN remaining wall-clock time (e.g. a
+//                 handler that may call runBilledChat more than once per
+//                 request, like generate-letter.js's continuation rounds —
+//                 see its HANDLER_DEADLINE_MS comment for why this matters:
+//                 without it, callAI's own 20000ms default budget applies to
+//                 EVERY call, and several sequential calls can together blow
+//                 straight past Netlify's real observed ~27-30s execution
+//                 ceiling with no response ever sent back to the browser).
+//                 Left undefined, callAI's own defaults apply unchanged.
+async function runBilledChat({ userId, sessionToken, feature, messages, maxTokens, temperature, json, validate, free, preAuth, timeoutMs, attempts }) {
   const model = FEATURE_MODELS[feature];
   if (!model) throw new Error(`Unknown feature "${feature}" — add it to FEATURE_MODELS.`);
   const fallbackModel = FEATURE_FALLBACK_MODELS[feature];
@@ -423,7 +433,7 @@ async function runBilledChat({ userId, sessionToken, feature, messages, maxToken
     if (pass > 1 && !fallbackModel) break;
     modelUsed = (pass > 1) ? fallbackModel : model;
     try {
-      result = await callAI({ model: modelUsed, messages, maxTokens, temperature, json });
+      result = await callAI({ model: modelUsed, messages, maxTokens, temperature, json, timeoutMs, attempts });
       parsed = validate ? validate(result.text) : result.text;
       lastErr = null;
       break;
