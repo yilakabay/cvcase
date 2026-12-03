@@ -139,22 +139,34 @@ exports.handler = async (event, context) => {
   // finishing — delivering whatever letter text has been generated so far
   // instead of risking a silent kill with no response at all.
   //
-  // CORRECTION (this deadline was initially set to 27000ms, copying a
-  // "~27-30s real observed ceiling" assumption from refine-job-posting.js/
-  // cv-chat.mjs's comments): a user then hit "(ref: TIMEOUT)" on a letter
-  // that used to succeed before this file was touched at all — meaning that
-  // 27s budget was now the ACTUAL bottleneck, cutting off genuinely-slower-
-  // but-otherwise-fine generations (e.g. one needing a continuation round)
-  // well before they'd have hit any real ceiling. Checking Netlify's own
-  // documented limits directly (not inherited assumptions): a synchronous
-  // function's hard execution ceiling is 60 SECONDS, not ~27-30s — the
-  // earlier number was never independently confirmed for this function, it
-  // was just copied from elsewhere in this codebase. Raised to a deadline
-  // that actually uses the real documented budget, with a safe margin for
-  // request parsing, DB auth and response serialization on either side.
+  // SECOND CORRECTION — this one backed by actual production request logs,
+  // not another assumption. The previous correction here raised this to
+  // 54000ms, reasoning from Netlify's DOCUMENTED synchronous-function
+  // execution ceiling (60s). That number is real, but it's the wrong layer:
+  // it's how long the Lambda itself is allowed to keep running, not how
+  // long the EDGE/gateway in front of it will hold the client connection
+  // open. Pulling actual failed requests for this exact function via
+  // mcp__Netlify__netlify-observability-services-reader's get-request-logs
+  // (2026-12-03) showed three real failures, every one cut off at almost
+  // exactly 30 seconds (duration_ns ~30.2s, ~30.1s, ~30.8s) with a 502 or
+  // 504 and NO function-level error at all — two of the three even show
+  // has_function_invocation:false, meaning the request never reached our
+  // code; it was killed in front of it. So raising OUR internal deadline to
+  // 54s didn't give slow requests more real time — it just meant we'd still
+  // be mid-flight (correctly budgeting toward a 54s ceiling that doesn't
+  // exist for the client) when the actual ~30s edge/gateway cutoff hit,
+  // turning what used to be a clear "(ref: TIMEOUT)" JSON response (bad,
+  // but at least informative) into a bare, un-parseable 502/504 with no
+  // body at all — exactly the "Letter generation failed." dead end this
+  // file's very first fix was written to eliminate, now reintroduced by
+  // trusting a documented limit that simply doesn't apply at this layer.
+  // Back to a budget that respects the REAL, measured ~30s ceiling, with
+  // real margin under it (not the 27000ms this started at, which left
+  // almost no cushion) for cold start, Mongo connect/auth and response
+  // serialization that all happen outside the AI-call budget below.
   const handlerStarted = Date.now();
-  const HANDLER_DEADLINE_MS = 54000;
-  const MIN_TIME_FOR_CONTINUATION_MS = 6000; // a continuation round needs a real chance to finish, not a token gesture
+  const HANDLER_DEADLINE_MS = 22000;
+  const MIN_TIME_FOR_CONTINUATION_MS = 5000; // a continuation round needs a real chance to finish, not a token gesture
   function timeLeft() { return HANDLER_DEADLINE_MS - (Date.now() - handlerStarted); }
 
   // ── FIX: CT charged for a round that succeeded, then the OVERALL request
