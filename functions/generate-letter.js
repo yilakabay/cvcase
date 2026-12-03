@@ -164,8 +164,26 @@ exports.handler = async (event, context) => {
   // real margin under it (not the 27000ms this started at, which left
   // almost no cushion) for cold start, Mongo connect/auth and response
   // serialization that all happen outside the AI-call budget below.
+  //
+  // TUNING NOTE (2026-12-03, same day): 22000ms correctly turned the silent
+  // 502/504 dead-end into a clean, parseable "(ref: TIMEOUT)" response (a
+  // real request logged at 500/24.0s right after this shipped — exactly
+  // the intended behavior) — but it's also now self-timing-out on
+  // generations that would likely have FINISHED inside the real ~30s
+  // window, because 22000ms left unnecessary slack: the observed overhead
+  // between handlerStarted and the AI call actually beginning (Mongo
+  // connect + auth) is only ~2s, not the ~8s this assumed. Raised to
+  // 26000ms — still a real ~4s margin under the measured ~30s edge cutoff
+  // (30.1–30.8s across every killed request seen so far), but spending
+  // more of the actual available window on the AI call itself, which is
+  // where the time is actually needed. If generations are STILL timing out
+  // at this budget, the bottleneck is B.AI/Claude Sonnet 5.5's own
+  // response latency for this prompt size, not this handler's bookkeeping
+  // — the next lever would be trimming how much CV/JD text or output
+  // length the prompt asks for, which trades content fidelity for speed
+  // and isn't a call to make without the user's input.
   const handlerStarted = Date.now();
-  const HANDLER_DEADLINE_MS = 22000;
+  const HANDLER_DEADLINE_MS = 26000;
   const MIN_TIME_FOR_CONTINUATION_MS = 5000; // a continuation round needs a real chance to finish, not a token gesture
   function timeLeft() { return HANDLER_DEADLINE_MS - (Date.now() - handlerStarted); }
 
