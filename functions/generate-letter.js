@@ -332,7 +332,43 @@ exports.handler = async (event, context) => {
     }
 
     let letterText = fullText.replace(/^```[a-z]*\n?/i, '').replace(/```$/,'').trim();
-    if (!letterText) throw new AIError(500, 'We are unable to generate your letter right now. Please try again in a moment.');
+
+    // ── FIX: occasional completely empty completion from the gateway ──────
+    // A user hit this exact dead end: no timeout, no gateway error (either
+    // would have thrown and been caught below with a "(ref: ...)" code
+    // attached) — just a 200 response whose message.content was "" (empty
+    // string trimmed to nothing), with finish_reason that wasn't 'length'
+    // (so the continuation loop above never even triggered, since that only
+    // fires on a truncated reply, not an empty one). B.AI gateway calls are
+    // occasionally just that: an empty completion on an otherwise-healthy
+    // request, same class of hiccup the retry logic inside callAI() already
+    // handles for HTTP errors, just not for "succeeded with nothing in it".
+    // Previously this went straight to a dead-end AIError with no retry and
+    // no diagnostic code — not fixed, just caught slightly more gracefully,
+    // which is why it kept recurring with no way to tell what actually
+    // happened. Now: retry the ENTIRE generation once more (fresh request,
+    // same prompt) if there's enough of the handler's deadline left for it
+    // to have a real chance, before giving up.
+    if (!letterText && timeLeft() > MIN_TIME_FOR_CONTINUATION_MS) {
+      console.error(`generate-letter: empty completion for ${userId} (finishReason=${result.finishReason}), retrying the whole generation once before giving up`);
+      result = await runBilledChat({
+        userId, sessionToken,
+        feature: 'LETTER_GENERATION',
+        preAuth: { db, user },
+        messages: messages.slice(0, 2), // original system+user prompt only, not the (empty) continuation turns
+        maxTokens: 1400,
+        temperature: 1.1,
+        timeoutMs: Math.max(3000, timeLeft() - 500)
+      });
+      totalTokensUsed += result.tokensUsed;
+      tokenBalance = result.tokenBalance;
+      letterText = result.text.replace(/^```[a-z]*\n?/i, '').replace(/```$/,'').trim();
+    }
+
+    if (!letterText) {
+      console.error(`generate-letter: empty completion for ${userId} persisted after retry (finishReason=${result.finishReason})`);
+      throw new AIError(500, 'We are unable to generate your letter right now. Please try again in a moment. (ref: EMPTY_LETTER)');
+    }
 
     // The model sometimes puts a blank line between the company name and
     // the "Subject: ..." line (as intended, so the subject reads as its
