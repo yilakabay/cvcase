@@ -11,7 +11,7 @@
 
 const https = require('https');
 const http  = require('http');
-const { runBilledChat, getDb, authenticate, errorResponse, AIError } = require('./lib/ai-billing');
+const { runBilledChat, getDb, authenticate, errorResponse, AIError, creditTokens } = require('./lib/ai-billing');
 
 // ── Fetch plain text from a URL ───────────────────────────────────────────────
 function fetchUrl(url) {
@@ -157,9 +157,22 @@ exports.handler = async (event, context) => {
   const MIN_TIME_FOR_CONTINUATION_MS = 6000; // a continuation round needs a real chance to finish, not a token gesture
   function timeLeft() { return HANDLER_DEADLINE_MS - (Date.now() - handlerStarted); }
 
+  // ── FIX: CT charged for a round that succeeded, then the OVERALL request
+  // still fails because a LATER round (a continuation, or the empty-
+  // completion retry) throws ────────────────────────────────────────────────
+  // Each runBilledChat() call below charges CT the instant it succeeds,
+  // independent of whether the handler as a whole ever returns a letter.
+  // A user reported exactly this: a failed generation that still visibly
+  // deducted CT, correctly guessing that a round must have succeeded before
+  // something later went wrong. db/chargedThisRequestCT are declared here
+  // (outside the try) so the catch block below can see both — db to call
+  // creditTokens with, chargedThisRequestCT to know how much to hand back.
+  let db;
+  let chargedThisRequestCT = 0;
+
   try {
     // Log-in check FIRST — before we download any URL or spend anything.
-    const db   = await getDb();
+    db = await getDb();
     const user = await authenticate(db, userId, sessionToken);
 
     if (!cvText || cvText.length < 20) {
@@ -315,6 +328,7 @@ exports.handler = async (event, context) => {
     let fullText = result.text;
     let totalTokensUsed = result.tokensUsed;
     let tokenBalance = result.tokenBalance;
+    chargedThisRequestCT += result.tokensUsed;
 
     const MAX_CONTINUATIONS = 2;
     for (let round = 0; round < MAX_CONTINUATIONS && result.finishReason === 'length'; round++) {
@@ -339,6 +353,7 @@ exports.handler = async (event, context) => {
       fullText += result.text;
       totalTokensUsed += result.tokensUsed;
       tokenBalance = result.tokenBalance;
+      chargedThisRequestCT += result.tokensUsed;
     }
 
     let letterText = fullText.replace(/^```[a-z]*\n?/i, '').replace(/```$/,'').trim();
@@ -372,6 +387,7 @@ exports.handler = async (event, context) => {
       });
       totalTokensUsed += result.tokensUsed;
       tokenBalance = result.tokenBalance;
+      chargedThisRequestCT += result.tokensUsed;
       letterText = result.text.replace(/^```[a-z]*\n?/i, '').replace(/```$/,'').trim();
     }
 
@@ -402,6 +418,17 @@ exports.handler = async (event, context) => {
     if (error.name === 'AbortError' || (error.message && /timeout|timed out/i.test(error.message))) {
       fallbackMessage = 'We are unable to generate your letter right now. The request took too long. Please try again.';
     }
+
+    // Hand back any CT this SAME request already charged in an earlier round
+    // before this later failure — see the comment above chargedThisRequestCT's
+    // declaration. db may still be unset if authenticate() itself is what
+    // threw (nothing was ever charged in that case, so chargedThisRequestCT
+    // stays 0 and this is a no-op either way).
+    if (db && chargedThisRequestCT > 0) {
+      console.error(`generate-letter: refunding ${chargedThisRequestCT} CT to ${userId} — charged earlier this request, but the request ultimately failed`);
+      await creditTokens(db, userId, chargedThisRequestCT);
+    }
+
     return errorResponse(error, fallbackMessage);
   }
 };

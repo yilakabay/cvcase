@@ -393,6 +393,45 @@ async function deductTokens(db, userId, amount, meta) {
   return balanceAfter;
 }
 
+// ── Refund CT already charged earlier in the SAME request, when a later
+// step of that same request then fails ────────────────────────────────────
+// Needed for any handler that can make MORE THAN ONE runBilledChat call per
+// request (generate-letter.js above all: an original generation, then up to
+// 2 continuation rounds, then an empty-completion retry — see its
+// HANDLER_DEADLINE_MS comment). Each of those calls charges CT the instant
+// IT succeeds, independently of whether the overall request ultimately
+// succeeds. So: round 1 succeeds and charges real CT, then round 2 (a
+// continuation, or the empty-completion retry) throws (timeout, gateway
+// error, whatever) — that throw propagates out of the whole handler, the
+// user gets an error response with NO letter, and yet CT was already
+// deducted for round 1's real, charged tokens. A user reported exactly
+// this: "it cuts the CT token while it failed... I think it generated
+// before failing to come back" — correctly inferring that a prior round had
+// in fact succeeded and been billed. The per-round billing itself is
+// correct (B.AI really did charge us for each individual call), but from
+// the user's point of view the REQUEST failed, so they should not be left
+// out of pocket for it. Call this in the handler's catch block with
+// whatever total was charged so far THIS request before the final failure,
+// and it's added straight back — never a token_usage log entry for a
+// "refund" (refunds aren't a feature a user spends), just a plain balance
+// correction, mirroring deductTokens' atomic update but adding instead of
+// subtracting.
+async function creditTokens(db, userId, amount) {
+  const amt = Math.max(0, Math.floor(amount));
+  if (amt === 0) return;
+  try {
+    await db.collection('users').updateOne(
+      { phoneNumber: userId },
+      { $inc: { tokens: amt }, $set: { lastActiveAt: new Date() } }
+    );
+  } catch (e) {
+    // Best-effort, but log loudly — a failed refund is a real money issue,
+    // not a cosmetic one, so this should stand out from the usual
+    // best-effort logging elsewhere in this file.
+    console.error(`creditTokens: FAILED to refund ${amt} CT to ${userId} — needs manual correction:`, e.message);
+  }
+}
+
 // ── The one-call helper for simple "ask once, get one answer" features ────
 //   feature     — a key from FEATURE_MODELS (picks the model + its rates).
 //   free        — true for payment-screenshot extraction / CV-upload-to-storage
@@ -569,6 +608,6 @@ module.exports = {
   getDb, authenticate,
   assertCanStart, assertCanDeliver,
   callAI, deductTokens, costFromUsage, logOperationalUsage,
-  runBilledChat, parseJsonLoose,
+  runBilledChat, parseJsonLoose, creditTokens,
   MODEL_IDS, MODEL_RATES, FEATURE_MODELS
 };
