@@ -123,27 +123,37 @@ exports.handler = async (event, context) => {
   // plus up to MAX_CONTINUATIONS=2 more when finish_reason:'length'), and
   // until now none of them were time-budgeted — each one defaulted to
   // callAI's own internal 20000ms total-retry budget. Three full 20s calls
-  // back to back can take up to ~60s, but this app's real observed Netlify
-  // function execution ceiling is ~27-30s (confirmed repeatedly in
-  // refine-job-posting.js/cv-chat.mjs, which both budget to it already —
-  // see refine-job-posting.js's HANDLER_DEADLINE_MS comment). Once a
-  // continuation round pushed total elapsed time past that real ceiling,
-  // Netlify killed the function mid-flight and returned a non-JSON
+  // back to back can take up to ~60s, which is right at Netlify's documented
+  // hard ceiling for a synchronous function (60s, not configurable) — so
+  // without a shared budget across all three calls, a user needing two
+  // continuation rounds could get killed mid-flight with a non-JSON
   // (gateway/HTML) error response — app.html's `res.json().catch(() => ({}))`
   // silently swallowed that into `{}`, so `genData.error` was undefined and
   // friendlyError() fell back to the bare default text, with nothing in the
   // Netlify function logs either (this app's observability has repeatedly
   // shown empty log arrays for killed invocations — see ai-billing.js's
-  // classifyError() comment). Fixed the same way refine-job-posting.js and
-  // cv-chat.mjs already do: track real elapsed time from the start of this
-  // handler, budget each AI call to whatever's actually left of a safe
-  // 27000ms deadline (matching those functions' battle-tested value), and
-  // stop requesting further continuations once there isn't enough of that
-  // budget left for one to have a real chance of finishing — delivering
-  // whatever letter text has been generated so far instead of risking a
-  // silent kill with no response at all.
+  // classifyError() comment). Fixed by tracking real elapsed time from the
+  // start of this handler and budgeting each AI call to whatever's actually
+  // left of a safe deadline, stopping further continuations once there
+  // isn't enough of that budget left for one to have a real chance of
+  // finishing — delivering whatever letter text has been generated so far
+  // instead of risking a silent kill with no response at all.
+  //
+  // CORRECTION (this deadline was initially set to 27000ms, copying a
+  // "~27-30s real observed ceiling" assumption from refine-job-posting.js/
+  // cv-chat.mjs's comments): a user then hit "(ref: TIMEOUT)" on a letter
+  // that used to succeed before this file was touched at all — meaning that
+  // 27s budget was now the ACTUAL bottleneck, cutting off genuinely-slower-
+  // but-otherwise-fine generations (e.g. one needing a continuation round)
+  // well before they'd have hit any real ceiling. Checking Netlify's own
+  // documented limits directly (not inherited assumptions): a synchronous
+  // function's hard execution ceiling is 60 SECONDS, not ~27-30s — the
+  // earlier number was never independently confirmed for this function, it
+  // was just copied from elsewhere in this codebase. Raised to a deadline
+  // that actually uses the real documented budget, with a safe margin for
+  // request parsing, DB auth and response serialization on either side.
   const handlerStarted = Date.now();
-  const HANDLER_DEADLINE_MS = 27000;
+  const HANDLER_DEADLINE_MS = 54000;
   const MIN_TIME_FOR_CONTINUATION_MS = 6000; // a continuation round needs a real chance to finish, not a token gesture
   function timeLeft() { return HANDLER_DEADLINE_MS - (Date.now() - handlerStarted); }
 
