@@ -3239,14 +3239,13 @@
                     if (profileUpdate.cvPdfBase64) { storedProfile.hasCvPdf = true; }
                 }
 
-                const res = await fetch('/.netlify/functions/generate-letter', {
-                    method: 'POST', headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ userId, sessionToken: getPw(), fullName, phone, email, address, appDate, cvText, jdText: currentJobDetail.fullDescription || '', jdUrl: null, targetPosition, extraPrompt })
-                });
-                const genData = await res.json().catch(() => ({}));
+                const { res, data: genData } = await startLetterJob({ userId, sessionToken: getPw(), fullName, phone, email, address, appDate, cvText, jdText: currentJobDetail.fullDescription || '', jdUrl: null, targetPosition, extraPrompt });
                 handleCTResponse(res, genData);
                 if (!res.ok) throw new Error(friendlyError(genData.error, 'Letter generation failed.'));
-                const { letterText } = genData;
+                const { jobId } = genData;
+                if (!jobId) throw new Error('Could not generate letter. Please try again.');
+                const jobResult = await pollLetterJob(jobId, userId, getPw());
+                const { letterText } = jobResult;
                 if (!letterText) throw new Error('Could not generate letter. Please try again.');
 
                 // Feed the same globals the Letter tab's PDF/download logic already uses,
@@ -5484,6 +5483,48 @@
             return false;
         }
 
+        // ── Async letter-generation job helpers ───────────────────────────────
+        // generate-letter.js is now a fast "start" endpoint (auth + validation
+        // + create a job + kick off a background worker, all in well under a
+        // second) instead of doing the actual AI call inline — see
+        // functions/generate-letter-background.js for the full reasoning.
+        // That worker has up to 15 minutes to run with no synchronous HTTP
+        // connection racing any timeout, so these two helpers replace what
+        // used to be a single `await fetch('/.netlify/functions/generate-letter', ...)`
+        // at each call site: start the job, then poll its status until it's
+        // done or errors.
+        async function startLetterJob(payload, signal) {
+            const res = await fetch('/.netlify/functions/generate-letter', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload),
+                signal
+            });
+            const data = await res.json().catch(() => ({}));
+            return { res, data };
+        }
+
+        async function pollLetterJob(jobId, userId, sessionToken, opts) {
+            opts = opts || {};
+            const intervalMs = opts.intervalMs || 2000;
+            while (true) {
+                if (opts.signal && opts.signal.aborted) {
+                    const e = new Error('Letter generation was stopped.');
+                    e.name = 'AbortError';
+                    throw e;
+                }
+                const res = await fetch('/.netlify/functions/generate-letter-status', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ userId, sessionToken, jobId }),
+                    signal: opts.signal
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(friendlyError(data.error, 'We are unable to check your letter\'s status right now. Please try again.'));
+                if (data.status === 'done') return data;
+                if (data.status === 'error') throw new Error(data.error || 'Could not generate letter. Please try again.');
+                await new Promise(r => setTimeout(r, intervalMs));
+            }
+        }
+
         function promptTopUp() {
             showUpgradePrompt('Not enough CT', 'You need more CT to do this. Top up any amount — you only pay for the tokens you actually use.');
         }
@@ -6628,15 +6669,14 @@
             // ── Generate ──────────────────────────────────────────────────────
             advanceStep(2);
             try {
-                const letterResponse = await fetch('/.netlify/functions/generate-letter', {
-                    method: 'POST', headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ userId, sessionToken: getPw(), fullName, phone, email, address, appDate, cvText: cvTextForLetter, jdText: jdInputMode === 'url' ? null : (jdInputMode === 'prefill' ? prefilledJdText : jdText), jdUrl: jdInputMode === 'url' ? jdUrl : null, targetPosition, extraPrompt }),
-                    signal: generationAbortController.signal
-                });
-                const _genData = await letterResponse.json().catch(() => ({}));
+                const { res: letterResponse, data: _genData } = await startLetterJob({ userId, sessionToken: getPw(), fullName, phone, email, address, appDate, cvText: cvTextForLetter, jdText: jdInputMode === 'url' ? null : (jdInputMode === 'prefill' ? prefilledJdText : jdText), jdUrl: jdInputMode === 'url' ? jdUrl : null, targetPosition, extraPrompt }, generationAbortController.signal);
                 if (handleCTResponse(letterResponse, _genData)) { const e = new Error('Not enough CT'); e.insufficientCT = true; throw e; }
                 if (!letterResponse.ok) throw new Error(`Letter generation failed: ${_genData.error}`);
-                const { letterText } = _genData;
+                const { jobId } = _genData;
+                if (!jobId) throw new Error('Could not generate letter. Please try again.');
+                if (generationStopped) return;
+                const jobResult = await pollLetterJob(jobId, userId, getPw(), { signal: generationAbortController.signal });
+                const { letterText } = jobResult;
                 if (!letterText) throw new Error('Could not generate letter. Please try again.');
                 if (generationStopped) return;
                 lastGeneratedLetterText = letterText;

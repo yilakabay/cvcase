@@ -86,6 +86,25 @@ const FEATURE_MODELS = {
   GENERIC_EXTRACTION:  MODEL_IDS.GEMINI_FLASH    // payment screenshots, CV uploads, any other doc extraction
 };
 
+// Anthropic's own Claude API only accepts temperature in [0, 1] — unlike
+// OpenAI (0-2) and most other providers this gateway fronts. Any caller that
+// passes a Claude model a temperature above 1.0 is sending it an out-of-spec
+// value; going through an OpenAI-compatible proxy, that doesn't reliably
+// surface as a clean 4xx — some of the time the model/gateway silently
+// produces a malformed or genuinely EMPTY completion instead of erroring,
+// which is indistinguishable from any other "empty response" failure unless
+// you already know the parameter was invalid. Root-caused 2026-12-04:
+// generate-letter-background.js was the only call site anywhere in this
+// codebase using temperature > 1.0 (1.1, inherited unchanged from the old
+// synchronous generate-letter.js), and was the only feature producing
+// `(ref: EMPTY_LETTER)` failures. Every other feature here already uses
+// 0.85 or lower. Clamped centrally, not just at that one call site, so no
+// future caller can reintroduce the same bug by copying a Claude-targeted
+// temperature from a different provider's example.
+const MAX_TEMPERATURE_BY_MODEL = {
+  'claude-sonnet-5.5': 1.0
+};
+
 // If a feature's primary model/provider fails (outage, or the gateway no
 // longer recognizes that exact model id — confirmed root cause for Smart
 // Finder on 2026-11-01), runBilledChat's 2nd pass uses this model instead
@@ -260,7 +279,10 @@ async function callAI({ model, messages, maxTokens, temperature, json, tools, to
         messages,
         max_tokens: maxTokens || 1500
       };
-      if (typeof temperature === 'number') payload.temperature = temperature;
+      if (typeof temperature === 'number') {
+        const cap = MAX_TEMPERATURE_BY_MODEL[model];
+        payload.temperature = (typeof cap === 'number') ? Math.min(temperature, cap) : temperature;
+      }
       if (json) payload.response_format = { type: 'json_object' };
       if (tools) { payload.tools = tools; payload.tool_choice = toolChoice || 'auto'; }
 
@@ -393,6 +415,45 @@ async function deductTokens(db, userId, amount, meta) {
   return balanceAfter;
 }
 
+// ── Refund CT already charged earlier in the SAME request, when a later
+// step of that same request then fails ────────────────────────────────────
+// Needed for any handler that can make MORE THAN ONE runBilledChat call per
+// request (generate-letter.js above all: an original generation, then up to
+// 2 continuation rounds, then an empty-completion retry — see its
+// HANDLER_DEADLINE_MS comment). Each of those calls charges CT the instant
+// IT succeeds, independently of whether the overall request ultimately
+// succeeds. So: round 1 succeeds and charges real CT, then round 2 (a
+// continuation, or the empty-completion retry) throws (timeout, gateway
+// error, whatever) — that throw propagates out of the whole handler, the
+// user gets an error response with NO letter, and yet CT was already
+// deducted for round 1's real, charged tokens. A user reported exactly
+// this: "it cuts the CT token while it failed... I think it generated
+// before failing to come back" — correctly inferring that a prior round had
+// in fact succeeded and been billed. The per-round billing itself is
+// correct (B.AI really did charge us for each individual call), but from
+// the user's point of view the REQUEST failed, so they should not be left
+// out of pocket for it. Call this in the handler's catch block with
+// whatever total was charged so far THIS request before the final failure,
+// and it's added straight back — never a token_usage log entry for a
+// "refund" (refunds aren't a feature a user spends), just a plain balance
+// correction, mirroring deductTokens' atomic update but adding instead of
+// subtracting.
+async function creditTokens(db, userId, amount) {
+  const amt = Math.max(0, Math.floor(amount));
+  if (amt === 0) return;
+  try {
+    await db.collection('users').updateOne(
+      { phoneNumber: userId },
+      { $inc: { tokens: amt }, $set: { lastActiveAt: new Date() } }
+    );
+  } catch (e) {
+    // Best-effort, but log loudly — a failed refund is a real money issue,
+    // not a cosmetic one, so this should stand out from the usual
+    // best-effort logging elsewhere in this file.
+    console.error(`creditTokens: FAILED to refund ${amt} CT to ${userId} — needs manual correction:`, e.message);
+  }
+}
+
 // ── The one-call helper for simple "ask once, get one answer" features ────
 //   feature     — a key from FEATURE_MODELS (picks the model + its rates).
 //   free        — true for payment-screenshot extraction / CV-upload-to-storage
@@ -400,7 +461,17 @@ async function deductTokens(db, userId, amount, meta) {
 //   validate(text) — optional. Return the parsed value, or throw if the answer
 //                 is unusable. An unusable answer is retried once and NOT charged.
 //   preAuth     — optional { db, user } if the caller already authenticated.
-async function runBilledChat({ userId, sessionToken, feature, messages, maxTokens, temperature, json, validate, free, preAuth }) {
+//   timeoutMs/attempts — optional passthrough to callAI(), for a caller that
+//                 needs to budget its OWN remaining wall-clock time (e.g. a
+//                 handler that may call runBilledChat more than once per
+//                 request, like generate-letter.js's continuation rounds —
+//                 see its HANDLER_DEADLINE_MS comment for why this matters:
+//                 without it, callAI's own 20000ms default budget applies to
+//                 EVERY call, and several sequential calls can together blow
+//                 straight past Netlify's real observed ~27-30s execution
+//                 ceiling with no response ever sent back to the browser).
+//                 Left undefined, callAI's own defaults apply unchanged.
+async function runBilledChat({ userId, sessionToken, feature, messages, maxTokens, temperature, json, validate, free, preAuth, timeoutMs, attempts }) {
   const model = FEATURE_MODELS[feature];
   if (!model) throw new Error(`Unknown feature "${feature}" — add it to FEATURE_MODELS.`);
   const fallbackModel = FEATURE_FALLBACK_MODELS[feature];
@@ -423,7 +494,7 @@ async function runBilledChat({ userId, sessionToken, feature, messages, maxToken
     if (pass > 1 && !fallbackModel) break;
     modelUsed = (pass > 1) ? fallbackModel : model;
     try {
-      result = await callAI({ model: modelUsed, messages, maxTokens, temperature, json });
+      result = await callAI({ model: modelUsed, messages, maxTokens, temperature, json, timeoutMs, attempts });
       parsed = validate ? validate(result.text) : result.text;
       lastErr = null;
       break;
@@ -559,6 +630,6 @@ module.exports = {
   getDb, authenticate,
   assertCanStart, assertCanDeliver,
   callAI, deductTokens, costFromUsage, logOperationalUsage,
-  runBilledChat, parseJsonLoose,
+  runBilledChat, parseJsonLoose, creditTokens,
   MODEL_IDS, MODEL_RATES, FEATURE_MODELS
 };
