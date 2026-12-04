@@ -221,12 +221,28 @@ exports.handler = async (event) => {
       { role: 'user',   content: prompt }
     ];
 
+    // maxTokens — ROOT-CAUSED 2026-12-04 from real evidence (the EMPTY_LETTER
+    // ref code's own fr=/len= diagnostics, reported back by a user after the
+    // temperature fix alone did NOT stop the failures): a failing call came
+    // back with finish_reason:'length' AND zero visible completion
+    // characters (len=0). That combination means the model hit max_tokens
+    // while still spending its budget on internal reasoning, before it ever
+    // got to emit the letter itself — this is NOT the same thing as a
+    // truncated/cut-off letter (which would still have SOME visible text,
+    // and is what the continuation-retry loop below is for). 1400 is plenty
+    // for a half-page letter's actual visible output, but evidently was not
+    // always enough headroom for reasoning overhead on top of it. Raised to
+    // 4000 — this only raises the CEILING; CT billing is still based on
+    // B.AI's real usage for the call, not this cap, so a call that finishes
+    // in far fewer tokens costs the same as before.
+    const LETTER_MAX_TOKENS = 4000;
+
     let result = await runBilledChat({
       userId, sessionToken,
       feature: 'LETTER_GENERATION',
       preAuth: { db, user },
       messages,
-      maxTokens: 1400,
+      maxTokens: LETTER_MAX_TOKENS,
       temperature: 1.0,
       timeoutMs: Math.max(3000, timeLeft() - 500)
     });
@@ -237,7 +253,14 @@ exports.handler = async (event) => {
     chargedThisRequestCT += result.tokensUsed;
 
     const MAX_CONTINUATIONS = 2;
-    for (let round = 0; round < MAX_CONTINUATIONS && result.finishReason === 'length'; round++) {
+    // Only treat finish_reason:'length' as "cut off mid-letter, continue
+    // it" when there's actually SOME visible text to continue from. A
+    // length-cutoff with zero text (the bug above) has nothing worth
+    // continuing — pushing an empty assistant turn and asking the model to
+    // "continue where you left off" from nothing just burns a round and
+    // time, so that case falls straight through to the empty-completion
+    // retry below instead, which restarts cleanly with the raised cap.
+    for (let round = 0; round < MAX_CONTINUATIONS && result.finishReason === 'length' && result.text; round++) {
       const remaining = timeLeft();
       if (remaining < MIN_TIME_FOR_CONTINUATION_MS) break;
       messages.push({ role: 'assistant', content: result.text });
@@ -248,7 +271,7 @@ exports.handler = async (event) => {
         feature: 'LETTER_GENERATION',
         preAuth: { db, user },
         messages,
-        maxTokens: 1400,
+        maxTokens: LETTER_MAX_TOKENS,
         temperature: 1.0,
         timeoutMs: Math.max(3000, timeLeft() - 500)
       });
@@ -267,7 +290,7 @@ exports.handler = async (event) => {
         feature: 'LETTER_GENERATION',
         preAuth: { db, user },
         messages: messages.slice(0, 2),
-        maxTokens: 1400,
+        maxTokens: LETTER_MAX_TOKENS,
         temperature: 1.0,
         timeoutMs: Math.max(3000, timeLeft() - 500)
       });
