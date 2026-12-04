@@ -227,7 +227,7 @@ exports.handler = async (event) => {
       preAuth: { db, user },
       messages,
       maxTokens: 1400,
-      temperature: 1.1,
+      temperature: 1.0,
       timeoutMs: Math.max(3000, timeLeft() - 500)
     });
 
@@ -249,7 +249,7 @@ exports.handler = async (event) => {
         preAuth: { db, user },
         messages,
         maxTokens: 1400,
-        temperature: 1.1,
+        temperature: 1.0,
         timeoutMs: Math.max(3000, timeLeft() - 500)
       });
       fullText += result.text;
@@ -268,7 +268,7 @@ exports.handler = async (event) => {
         preAuth: { db, user },
         messages: messages.slice(0, 2),
         maxTokens: 1400,
-        temperature: 1.1,
+        temperature: 1.0,
         timeoutMs: Math.max(3000, timeLeft() - 500)
       });
       totalTokensUsed += result.tokensUsed;
@@ -278,9 +278,17 @@ exports.handler = async (event) => {
     }
 
     if (!letterText) {
+      // This app's Netlify observability has repeatedly returned empty log
+      // arrays for function invocations regardless of what was console.error'd
+      // (see ai-billing.js's classifyError comment) — so a bare console.error
+      // here is not actually debuggable after the fact. Persist the one piece
+      // of real diagnostic signal we have (the gateway's own finishReason)
+      // directly onto the job document instead, so a recurrence is
+      // investigable from the data users themselves can report, not from logs
+      // we've already confirmed don't reliably come back.
       console.error(`generate-letter-background: empty completion for ${userId} persisted after retry (finishReason=${result.finishReason})`);
       if (chargedThisRequestCT > 0) await creditTokens(db, userId, chargedThisRequestCT);
-      await setJob(db, jobId, { status: 'error', error: 'We are unable to generate your letter right now. Please try again in a moment. (ref: EMPTY_LETTER)' });
+      await setJob(db, jobId, { status: 'error', error: 'We are unable to generate your letter right now. Please try again in a moment. (ref: EMPTY_LETTER)', diagnostics: { finishReason: result.finishReason || null } });
       return { statusCode: 200, body: '' };
     }
 

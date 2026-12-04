@@ -86,6 +86,25 @@ const FEATURE_MODELS = {
   GENERIC_EXTRACTION:  MODEL_IDS.GEMINI_FLASH    // payment screenshots, CV uploads, any other doc extraction
 };
 
+// Anthropic's own Claude API only accepts temperature in [0, 1] — unlike
+// OpenAI (0-2) and most other providers this gateway fronts. Any caller that
+// passes a Claude model a temperature above 1.0 is sending it an out-of-spec
+// value; going through an OpenAI-compatible proxy, that doesn't reliably
+// surface as a clean 4xx — some of the time the model/gateway silently
+// produces a malformed or genuinely EMPTY completion instead of erroring,
+// which is indistinguishable from any other "empty response" failure unless
+// you already know the parameter was invalid. Root-caused 2026-12-04:
+// generate-letter-background.js was the only call site anywhere in this
+// codebase using temperature > 1.0 (1.1, inherited unchanged from the old
+// synchronous generate-letter.js), and was the only feature producing
+// `(ref: EMPTY_LETTER)` failures. Every other feature here already uses
+// 0.85 or lower. Clamped centrally, not just at that one call site, so no
+// future caller can reintroduce the same bug by copying a Claude-targeted
+// temperature from a different provider's example.
+const MAX_TEMPERATURE_BY_MODEL = {
+  'claude-sonnet-5.5': 1.0
+};
+
 // If a feature's primary model/provider fails (outage, or the gateway no
 // longer recognizes that exact model id — confirmed root cause for Smart
 // Finder on 2026-11-01), runBilledChat's 2nd pass uses this model instead
@@ -260,7 +279,10 @@ async function callAI({ model, messages, maxTokens, temperature, json, tools, to
         messages,
         max_tokens: maxTokens || 1500
       };
-      if (typeof temperature === 'number') payload.temperature = temperature;
+      if (typeof temperature === 'number') {
+        const cap = MAX_TEMPERATURE_BY_MODEL[model];
+        payload.temperature = (typeof cap === 'number') ? Math.min(temperature, cap) : temperature;
+      }
       if (json) payload.response_format = { type: 'json_object' };
       if (tools) { payload.tools = tools; payload.tool_choice = toolChoice || 'auto'; }
 
