@@ -280,15 +280,24 @@ exports.handler = async (event) => {
     if (!letterText) {
       // This app's Netlify observability has repeatedly returned empty log
       // arrays for function invocations regardless of what was console.error'd
-      // (see ai-billing.js's classifyError comment) — so a bare console.error
-      // here is not actually debuggable after the fact. Persist the one piece
-      // of real diagnostic signal we have (the gateway's own finishReason)
-      // directly onto the job document instead, so a recurrence is
-      // investigable from the data users themselves can report, not from logs
-      // we've already confirmed don't reliably come back.
-      console.error(`generate-letter-background: empty completion for ${userId} persisted after retry (finishReason=${result.finishReason})`);
+      // (see ai-billing.js's classifyError comment), and this function has no
+      // direct database query tool available to whoever is debugging it after
+      // the fact either — so neither logs nor a DB lookup can recover what the
+      // gateway actually returned. The temperature fix (5dd92da) was real but
+      // evidently not sufficient on its own (confirmed: this error recurred
+      // with the clamp already active), so this now surfaces the one piece of
+      // real diagnostic signal available — finish_reason, and the RAW
+      // (pre-fence-stripping) completion length, which tells us whether the
+      // gateway truly returned nothing (len 0) or returned something that our
+      // own fence-stripping/trim logic reduced to nothing (len > 0) — directly
+      // in the user-facing ref code, piggybacking on this app's existing "(ref:
+      // ...)" convention, since that is the one channel that reliably makes it
+      // back to whoever is investigating (the user can read it back verbatim).
+      const rawLen = (result.text || '').length;
+      const diagCode = `EMPTY_LETTER/fr=${result.finishReason || 'none'}/len=${rawLen}`;
+      console.error(`generate-letter-background: empty completion for ${userId} persisted after retry (${diagCode})`);
       if (chargedThisRequestCT > 0) await creditTokens(db, userId, chargedThisRequestCT);
-      await setJob(db, jobId, { status: 'error', error: 'We are unable to generate your letter right now. Please try again in a moment. (ref: EMPTY_LETTER)', diagnostics: { finishReason: result.finishReason || null } });
+      await setJob(db, jobId, { status: 'error', error: `We are unable to generate your letter right now. Please try again in a moment. (ref: ${diagCode})`, diagnostics: { finishReason: result.finishReason || null, rawLen } });
       return { statusCode: 200, body: '' };
     }
 
