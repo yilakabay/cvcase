@@ -4895,9 +4895,7 @@
 
             relabel('button[onclick="downloadMergedPdf()"]', 'Send to Bot');
             relabel('button[onclick="downloadLetterAsPdf()"]', 'Send to Bot');
-            relabel('button[onclick="downloadEditedLetter()"]', 'Send to Bot');
             relabel('button[onclick="mergeLetterTextWithCv()"]', 'Merge & Send to Bot');
-            relabel('button[onclick="mergeEditedWithCv()"]', 'Merge & Send to Bot');
         }
 
         async function fileToBase64(file) {
@@ -5830,6 +5828,17 @@
             if (sel) { sel.removeAllRanges(); sel.addRange(_savedRange); }
         }
 
+        // The editor now works as a draft: typing/formatting only changes
+        // what's on screen here. Nothing is written back to
+        // lastGeneratedLetterHtml/Text (the single shared source every
+        // template's preview and PDF render from — see openLetterResultPage/
+        // updateLetterPreview) until "Save changes" is pressed. That's what
+        // makes an edit apply to every template: templates are just styling
+        // wrapped around that one shared HTML string, so committing it once
+        // on Save is enough — no per-template copy to keep in sync.
+        let editorOriginalHtml = '';
+        let editorDirty = false;
+
         function openEditPopup() {
             const div = document.getElementById('editLetterDiv');
             document.execCommand('defaultParagraphSeparator', false, 'div');
@@ -5841,6 +5850,9 @@
                 div.innerHTML = textToHtmlWithLinks(lastGeneratedLetterText || '', phone, email);
                 lastGeneratedLetterHtml = div.innerHTML;
             }
+            editorOriginalHtml = div.innerHTML;
+            editorDirty = false;
+            updateSaveChangesBtnState();
             document.getElementById('editLetterPopup').classList.remove('hidden');
             div.focus();
             const range = document.createRange();
@@ -5850,7 +5862,14 @@
             if (sel) { sel.removeAllRanges(); sel.addRange(range); }
         }
 
-        function closeEditPopup() {
+        // skipDirtyCheck is passed true when the caller has already decided
+        // what to do about unsaved changes (Save changes, or the "Save"/
+        // "Cancel" buttons on the unsaved-changes confirmation).
+        function closeEditPopup(skipDirtyCheck) {
+            if (!skipDirtyCheck && editorDirty) {
+                document.getElementById('unsavedLetterChangesConfirm').classList.remove('hidden');
+                return;
+            }
             document.getElementById('editLetterPopup').classList.add('hidden');
             closeAllDropdowns();
             // Keep the live PDF preview in sync with whatever was just edited,
@@ -5861,10 +5880,49 @@
             }
         }
 
+        function updateSaveChangesBtnState() {
+            const btn = document.getElementById('saveLetterChangesBtn');
+            if (!btn) return;
+            btn.disabled = !editorDirty;
+            if (editorDirty) {
+                btn.className = 'letter-action-btn bg-indigo-500 text-white hover:bg-indigo-600 w-full justify-center';
+            } else {
+                btn.className = 'letter-action-btn bg-gray-200 text-gray-400 cursor-not-allowed w-full justify-center dark:bg-gray-700 dark:text-gray-500';
+            }
+        }
+
         function onEditorInput() {
+            const div = document.getElementById('editLetterDiv');
+            editorDirty = (div.innerHTML !== editorOriginalHtml);
+            updateSaveChangesBtnState();
+        }
+
+        // Commits the draft to the one shared letter source — applying it to
+        // every template, since templates render from this same string — and
+        // refreshes whatever preview is open underneath.
+        function saveLetterChanges() {
+            if (!editorDirty) return;
             const div = document.getElementById('editLetterDiv');
             lastGeneratedLetterHtml = div.innerHTML;
             lastGeneratedLetterText = editorHtmlToPlainText(div.innerHTML);
+            editorOriginalHtml = div.innerHTML;
+            editorDirty = false;
+            updateSaveChangesBtnState();
+            closeEditPopup(true);
+        }
+
+        function confirmSaveLetterChanges() {
+            document.getElementById('unsavedLetterChangesConfirm').classList.add('hidden');
+            saveLetterChanges();
+        }
+
+        function discardLetterChanges() {
+            document.getElementById('unsavedLetterChangesConfirm').classList.add('hidden');
+            const div = document.getElementById('editLetterDiv');
+            if (div) div.innerHTML = editorOriginalHtml;
+            editorDirty = false;
+            updateSaveChangesBtnState();
+            closeEditPopup(true);
         }
 
         function editorCmd(cmd) {
@@ -5972,9 +6030,6 @@
                 }
             }).catch(() => showMessage('error', 'Could not copy text'));
         }
-
-        function downloadEditedLetter() { downloadLetterAsPdf(); }
-        async function mergeEditedWithCv() { await mergeLetterTextWithCv(); closeEditPopup(); }
 
         function removeLink() {
             const div = document.getElementById('editLetterDiv');
@@ -7808,14 +7863,23 @@
             </div>
         </div>
         <div class="flex gap-3 px-5 pb-5 pt-2">
-            <button onclick="mergeEditedWithCv()" class="letter-action-btn bg-amber-500 text-white hover:bg-amber-600 flex-1 justify-center">
-                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
-                Merge with CV
+            <button id="saveLetterChangesBtn" onclick="saveLetterChanges()" disabled
+                class="letter-action-btn bg-gray-200 text-gray-400 cursor-not-allowed w-full justify-center dark:bg-gray-700 dark:text-gray-500">
+                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+                Save changes
             </button>
-            <button onclick="downloadEditedLetter()" class="letter-action-btn bg-indigo-500 text-white hover:bg-indigo-600 flex-1 justify-center">
-                <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
-                Download PDF
-            </button>
+        </div>
+    </div>
+
+    <!-- Unsaved-changes confirmation — shown only when the editor is closed
+         (the X button) while there's an unsaved draft. -->
+    <div id="unsavedLetterChangesConfirm" class="hidden fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black bg-opacity-40">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-5 dark:bg-gray-900">
+            <p class="text-sm text-gray-700 dark:text-gray-200 mb-4">Your changes are not saved. Do you want to save them before closing?</p>
+            <div class="flex gap-3">
+                <button onclick="discardLetterChanges()" class="letter-action-btn bg-gray-200 text-gray-700 hover:bg-gray-300 flex-1 justify-center dark:bg-gray-700 dark:text-gray-200">Cancel</button>
+                <button onclick="confirmSaveLetterChanges()" class="letter-action-btn bg-indigo-500 text-white hover:bg-indigo-600 flex-1 justify-center">Save</button>
+            </div>
         </div>
     </div>
 </div>
