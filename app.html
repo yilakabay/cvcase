@@ -6275,7 +6275,16 @@
 
         function openLetterResultPage() {
             const label = document.getElementById('letterResultPositionLabel');
-            if (label && currentJobDetail) label.textContent = currentJobDetail.title + ' at ' + currentJobDetail.company;
+            if (label) {
+                if (currentJobDetail) {
+                    label.textContent = currentJobDetail.title + ' at ' + currentJobDetail.company;
+                } else {
+                    // Triggered from the Application Letter tab itself (no saved
+                    // job source) — fall back to whatever position the person typed.
+                    const tp = (document.getElementById('targetPosition') && document.getElementById('targetPosition').value || '').trim();
+                    label.textContent = tp || 'Your letter';
+                }
+            }
             selectedLetterTemplateId = 'default';
             renderLetterTemplateStrip();
             updateLetterPreview();
@@ -6772,8 +6781,14 @@
                 document.getElementById('stopBtn').classList.add('hidden');
 
                 setTimeout(() => {
+                    // Keep the desktop workspace mirror (which watches #generationView
+                    // and #letterResult's class changes) working exactly as before —
+                    // but on top of it, land on the same destination the job-detail
+                    // quick-generate flow uses: the shared templates + PDF result page.
                     document.getElementById('letterResult').classList.remove('hidden');
                     document.getElementById('letterFilename').textContent = `${lastGeneratedFirstName}_Letter.pdf`;
+                    document.getElementById('generationView').classList.add('hidden');
+                    openLetterResultPage();
                 }, 400);
 
             } catch(err) {
@@ -8652,7 +8667,8 @@
                     </div>
                 </div>
 
-                <div id="generationView" class="hidden">
+                <div id="generationView" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[9991] px-4">
+                  <div class="bg-white rounded-2xl max-w-md w-full max-h-[85vh] overflow-y-auto p-5 dark:bg-gray-900">
                     <div class="flex items-center justify-end mb-3">
                         <div class="flex items-center gap-1.5">
                             <button id="stopBtn" onclick="stopGeneration()"
@@ -8711,6 +8727,7 @@
                             Generate another letter
                         </button>
                     </div>
+                  </div>
                 </div>
             </div>
         </div>
