@@ -3158,45 +3158,62 @@
             { id: 'jl-humanize',  label: 'Humanizing your letter...' },
         ];
 
-        function jlBuildProgressUI() {
-            const container = document.getElementById('jlProgressSteps');
+        // These are parameterized by containerId/prefix so the exact same
+        // tracker (markup, classes, animation) can be rendered into more than
+        // one popup — the job-detail quick-generate modal (#jlProgressSteps,
+        // prefix 'jl') and the main Letter tab's popup (#letterProgressSteps,
+        // prefix 'ltr') both call into this one implementation, so "identical"
+        // actually means identical, not a lookalike copy.
+        function jlBuildProgressUI(containerId, prefix) {
+            containerId = containerId || 'jlProgressSteps';
+            prefix = prefix || 'jl';
+            const container = document.getElementById(containerId);
             if (!container) return;
             container.innerHTML = '';
-            JL_STEPS.forEach(step => {
+            JL_STEPS.forEach((step, i) => {
+                const id = `${prefix}-${i}`;
                 const row = document.createElement('div');
-                row.id = step.id;
+                row.id = id;
                 row.className = 'flex items-center gap-2.5';
                 row.innerHTML = `
-                    <div id="${step.id}-icon" class="w-5 h-5 rounded-full border border-gray-200 bg-white flex-shrink-0 flex items-center justify-center dark:bg-gray-900 dark:border-gray-700">
+                    <div id="${id}-icon" class="w-5 h-5 rounded-full border border-gray-200 bg-white flex-shrink-0 flex items-center justify-center dark:bg-gray-900 dark:border-gray-700">
                         <span class="w-1.5 h-1.5 rounded-full bg-gray-200 block dark:bg-gray-700"></span>
                     </div>
-                    <span id="${step.id}-label" class="text-sm text-gray-300">${step.label}</span>
+                    <span id="${id}-label" class="text-sm text-gray-300">${step.label}</span>
                 `;
                 container.appendChild(row);
             });
         }
 
-        function jlSetStepDone(idx) {
+        function jlSetStepDone(idx, prefix) {
+            prefix = prefix || 'jl';
             const step = JL_STEPS[idx]; if (!step) return;
-            const icon = document.getElementById(`${step.id}-icon`), label = document.getElementById(`${step.id}-label`);
+            const base = `${prefix}-${idx}`;
+            const icon = document.getElementById(`${base}-icon`), label = document.getElementById(`${base}-label`);
             const DONE_SM = `<svg style="width:14px;height:14px;" fill="none" viewBox="0 0 24 24" stroke="#22c55e" stroke-width="3"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>`;
             if (icon) { icon.style.cssText = 'width:20px;height:20px;flex-shrink:0;display:flex;align-items:center;justify-content:center;'; icon.innerHTML = DONE_SM; }
             if (label) { label.className = 'text-sm text-emerald-600'; }
         }
 
-        function jlSetStepActive(idx) {
+        function jlSetStepActive(idx, prefix) {
+            prefix = prefix || 'jl';
             const step = JL_STEPS[idx]; if (!step) return;
-            const icon = document.getElementById(`${step.id}-icon`), label = document.getElementById(`${step.id}-label`);
+            const base = `${prefix}-${idx}`;
+            const icon = document.getElementById(`${base}-icon`), label = document.getElementById(`${base}-label`);
             if (icon) { icon.style.cssText = 'width:20px;height:20px;border:2.5px solid #e5e7eb;border-top-color:#0088CC;border-radius:50%;animation:spin 0.8s linear infinite;flex-shrink:0;'; icon.innerHTML = ''; }
             if (label) { label.className = 'text-sm font-medium text-gray-700 dark:text-gray-200'; }
         }
 
-        function jlAdvanceStep(idx) {
-            for (let i = 0; i < idx; i++) jlSetStepDone(i);
-            if (idx < JL_STEPS.length) jlSetStepActive(idx);
+        function jlAdvanceStep(idx, prefix) {
+            prefix = prefix || 'jl';
+            for (let i = 0; i < idx; i++) jlSetStepDone(i, prefix);
+            if (idx < JL_STEPS.length) jlSetStepActive(idx, prefix);
         }
 
-        function jlCompleteAllSteps() { JL_STEPS.forEach((_, i) => jlSetStepDone(i)); }
+        function jlCompleteAllSteps(prefix) {
+            prefix = prefix || 'jl';
+            JL_STEPS.forEach((_, i) => jlSetStepDone(i, prefix));
+        }
 
         async function generateLetterForJob() {
             if (!currentJobDetail) return;
@@ -6663,6 +6680,8 @@
 
             buildProgressUI();
             advanceStep(0);
+            jlBuildProgressUI('letterProgressSteps', 'ltr');
+            jlAdvanceStep(0, 'ltr');
 
             let cvTextForLetter = null, jdText = null;
 
@@ -6705,6 +6724,7 @@
 
             // ── JD ────────────────────────────────────────────────────────────
             advanceStep(1);
+            jlAdvanceStep(1, 'ltr');
             try {
                 if (jdInputMode === 'url') {
                     jdText = '__URL__';
@@ -6748,6 +6768,7 @@
 
             // ── Generate ──────────────────────────────────────────────────────
             advanceStep(2);
+            jlAdvanceStep(2, 'ltr');
             // Letter generation is one opaque background job — there's no real
             // "writing" vs "humanizing" boundary we can observe from here. So
             // this is a timed, cosmetic transition to the next step partway
@@ -6755,7 +6776,7 @@
             // one long spinner on "Writing your letter...". It's cleared the
             // moment the job actually finishes (or the request is stopped), so
             // it never fights with the real result.
-            let humanizeTimer = setTimeout(() => { if (!generationStopped) advanceStep(3); }, 9000);
+            let humanizeTimer = setTimeout(() => { if (!generationStopped) { advanceStep(3); jlAdvanceStep(3, 'ltr'); } }, 9000);
             try {
                 const { res: letterResponse, data: _genData } = await startLetterJob({ userId, sessionToken: getPw(), fullName, phone, email, address, appDate, cvText: cvTextForLetter, jdText: jdInputMode === 'url' ? null : (jdInputMode === 'prefill' ? prefilledJdText : jdText), jdUrl: jdInputMode === 'url' ? jdUrl : null, targetPosition, extraPrompt }, generationAbortController.signal);
                 if (handleCTResponse(letterResponse, _genData)) { const e = new Error('Not enough CT'); e.insufficientCT = true; throw e; }
@@ -6772,10 +6793,12 @@
                 lastGeneratedLetterHtml = null;
 
                 advanceStep(3);
+                jlAdvanceStep(3, 'ltr');
                 await new Promise(r => setTimeout(r, 300));
                 advanceStep(4);
                 await new Promise(r => setTimeout(r, 300));
                 completeAllSteps();
+                jlCompleteAllSteps('ltr');
                 Object.keys(dotAnimFrames).forEach(stopDotAnimation);
                 Object.keys(fadeAnimFrames).forEach(stopFadeAnimation);
                 document.getElementById('stopBtn').classList.add('hidden');
@@ -8684,16 +8707,31 @@
                         </div>
                     </div>
 
-                    <div class="flex items-center gap-2.5 mb-4 px-0.5">
-                        <div id="currentStepDot" class="flex-shrink-0" style="width:24px;height:24px;border:2.5px solid #e5e7eb;border-top-color:#0088CC;border-radius:50%;animation:spin 0.8s linear infinite;"></div>
-                        <span id="currentStepText" class="text-sm font-medium"
-                            style="background:linear-gradient(90deg,#22c55e,#f97316,#3b82f6);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;">
-                            Organising your CV...
-                        </span>
+                    <!-- Same compact sequential tracker as the job-detail quick-generate
+                         popup (#jlProgressSteps / jlAdvanceStep), rendered via the same
+                         shared jlBuildProgressUI()/jlAdvanceStep() functions so the two
+                         popups are visually identical, not just similar. -->
+                    <div class="py-2 mb-2">
+                        <div id="letterProgressSteps" class="flex flex-col gap-2 max-w-[260px] mx-auto"></div>
                     </div>
 
-                    <div id="progressDetail" class="hidden bg-white rounded-xl border border-gray-100 p-4 mb-4 shadow-sm dark:bg-gray-900 dark:border-gray-700">
-                        <div id="generationProgress"></div>
+                    <!-- Kept in the DOM (not shown) so the existing desktop workspace
+                         mirror — which watches #currentStepText's text and
+                         #progressDetail's class for the right-hand panel — keeps
+                         working unchanged; advanceStep()/completeAllSteps() below
+                         still update these alongside the visible tracker above. -->
+                    <div class="hidden" aria-hidden="true">
+                        <div class="flex items-center gap-2.5 mb-4 px-0.5">
+                            <div id="currentStepDot" class="flex-shrink-0" style="width:24px;height:24px;border:2.5px solid #e5e7eb;border-top-color:#0088CC;border-radius:50%;animation:spin 0.8s linear infinite;"></div>
+                            <span id="currentStepText" class="text-sm font-medium"
+                                style="background:linear-gradient(90deg,#22c55e,#f97316,#3b82f6);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;">
+                                Organising your CV...
+                            </span>
+                        </div>
+
+                        <div id="progressDetail" class="hidden bg-white rounded-xl border border-gray-100 p-4 mb-4 shadow-sm dark:bg-gray-900 dark:border-gray-700">
+                            <div id="generationProgress"></div>
+                        </div>
                     </div>
 
                     <div id="letterResult" class="hidden">
