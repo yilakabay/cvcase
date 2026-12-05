@@ -6310,6 +6310,18 @@
 
         function closeLetterResultPage() {
             document.getElementById('letterResultPage').classList.add('hidden');
+            // When this page was reached from the Letter tab's own popup
+            // (#generationView), closing it must restore the Letter tab's
+            // form — otherwise the tab is left showing nothing, since
+            // generateLetter() hides #letterFormFields for the whole
+            // generation + result flow and only openLetterResultPage() (not
+            // the old inline #letterResult panel) is ever shown to the user
+            // now. Reaching this from the job-detail quick-generate modal is
+            // unaffected: #letterFormFields lives inside the Letter tab's own
+            // panel, so unhiding it here doesn't touch whatever tab/page is
+            // actually on screen.
+            const formFields = document.getElementById('letterFormFields');
+            if (formFields && formFields.classList.contains('hidden')) resetToForm();
         }
 
         // Guards against a slow previous render finishing after a newer one
