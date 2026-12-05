@@ -53,7 +53,7 @@ window.LETTER_TEMPLATES_LIB['navy-banner'] = {
 
         drawCornerBanners(doc, pageW, pageH, NAVY_MID, NAVY_DARK);
 
-        const parsed = parseGeneratedLetterBody(ctx.rawText || '');
+        const parsed = parseGeneratedLetterBodyRich(ctx);
 
         let y = 110;
 
@@ -117,7 +117,7 @@ window.LETTER_TEMPLATES_LIB['navy-banner'] = {
         const bottomReserve = 170; // room for "Kind regards," + blank signature space + bottom banner
         for (const para of parsed.bodyParagraphs) {
             if (y > pageH - bottomReserve) { doc.addPage(); y = 72; }
-            y = drawJustifiedParagraph(doc, para, mL, y, maxW, 'times', 11.5, TEXT, 17, false);
+            y = drawRichParagraph(doc, para, mL, y, maxW, 'times', 11.5, TEXT, 17, true);
             y += 14;
         }
 

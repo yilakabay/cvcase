@@ -6315,7 +6315,13 @@
                     address:  (document.getElementById('address')  && document.getElementById('address').value)  || '',
                     jobTitle: (currentJobDetail && currentJobDetail.title) || '',
                     company:  (currentJobDetail && currentJobDetail.company) || '',
-                    rawText
+                    rawText,
+                    // The rich HTML behind rawText, so templates that parse
+                    // out just the body (see parseGeneratedLetterBodyRich in
+                    // letter-templates/_shared.js) can keep bold/italic from
+                    // the letter editor instead of only ever seeing flattened
+                    // plain text.
+                    rawHtml: lastGeneratedLetterHtml || null
                 });
                 return doc;
             }

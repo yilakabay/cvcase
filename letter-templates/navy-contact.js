@@ -75,7 +75,7 @@ window.LETTER_TEMPLATES_LIB['navy-contact'] = {
         const RULE      = [209, 213, 219];
         const ACCENT    = [58, 134, 199];
 
-        const parsed = parseGeneratedLetterBody(ctx.rawText || '');
+        const parsed = parseGeneratedLetterBodyRich(ctx);
 
         let y = 72;
 
@@ -144,7 +144,7 @@ window.LETTER_TEMPLATES_LIB['navy-contact'] = {
         const bottomReserve = 150; // room left for "Kind regards," + signature space + footer
         for (const para of parsed.bodyParagraphs) {
             if (y > pageH - bottomReserve) { doc.addPage(); y = 72; }
-            y = drawJustifiedParagraph(doc, para, mL, y, maxW, 'helvetica', 11.5, TEXT, 17, false);
+            y = drawRichParagraph(doc, para, mL, y, maxW, 'helvetica', 11.5, TEXT, 17, true);
             y += 14;
         }
 

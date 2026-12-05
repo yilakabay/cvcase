@@ -99,6 +99,143 @@ function drawJustifiedParagraph(doc, text, x, y, maxW, font, size, color, lineHe
     return y;
 }
 
+// Rich-text variant of parseGeneratedLetterBody(): works directly off the
+// edited letter's HTML (ctx.rawHtml, set in app.html's buildLetterPdfDoc())
+// instead of the flattened plain text, so inline formatting — bold, italic
+// — made in the letter editor survives into templates that draw their own
+// header/footer and only print the middle of the letter. Uses app.html's
+// own parseHtmlBlocks(html) (loaded by the time this is ever called, since
+// it only runs on user interaction, long after all scripts have loaded) to
+// get the same {align, segments:[{text,bold,italic,...}]} shape its default
+// style-only template already renders bold/italic from. Falls back to the
+// plain parser (wrapping each paragraph as one unformatted run) whenever
+// there's no HTML yet, parseHtmlBlocks isn't available, or the letter's
+// shape doesn't match what's expected (hand-edited into something the
+// subject/sign-off scan can't find) — exactly the same safety net
+// parseGeneratedLetterBody() already had.
+function parseGeneratedLetterBodyRich(ctx) {
+    const rawText = (ctx && ctx.rawText) || '';
+    const plainFallback = () => {
+        const plain = parseGeneratedLetterBody(rawText);
+        return {
+            subjectText: plain.subjectText,
+            greeting: plain.greeting,
+            bodyParagraphs: plain.bodyParagraphs.map(p => [{ text: p, bold: false, italic: false }])
+        };
+    };
+
+    if (!ctx || !ctx.rawHtml || typeof parseHtmlBlocks !== 'function') return plainFallback();
+
+    try {
+        const blocks = parseHtmlBlocks(ctx.rawHtml); // [{align, segments:[{text,bold,italic,...}]}]
+        const blockText = b => b.segments.map(s => s.text).join('');
+        const subjectIdx = blocks.findIndex(b => /^\s*subject\s*:/i.test(blockText(b)));
+        const signOffPhrases = ['sincerely,', 'best regards,', 'kind regards,', 'yours faithfully,', 'respectfully,', 'warm regards,'];
+        let signOffIdx = -1;
+        for (let i = blocks.length - 1; i >= 0; i--) {
+            if (signOffPhrases.includes(blockText(blocks[i]).trim().toLowerCase())) { signOffIdx = i; break; }
+        }
+        if (subjectIdx === -1 || signOffIdx === -1 || signOffIdx <= subjectIdx) return plainFallback();
+
+        const subjectText = blockText(blocks[subjectIdx]).replace(/^\s*subject\s*:\s*/i, '').trim() || 'Job Application';
+
+        let greetingIdx = subjectIdx + 1;
+        while (greetingIdx < signOffIdx && blockText(blocks[greetingIdx]).trim() === '') greetingIdx++;
+        const greeting = (blockText(blocks[greetingIdx]) || 'Dear Hiring Manager').trim().replace(/[:,]\s*$/, '');
+
+        // Group the remaining blocks into paragraphs, splitting on blank
+        // blocks the same way the plain parser splits on blank lines — but
+        // keep each paragraph's rich segments instead of flattening to a
+        // string, so bold/italic runs survive.
+        const bodyBlocks = blocks.slice(greetingIdx + 1, signOffIdx);
+        const bodyParagraphs = [];
+        let cur = [];
+        bodyBlocks.forEach(b => {
+            const txt = blockText(b);
+            if (txt.trim() === '') {
+                if (cur.length) { bodyParagraphs.push(cur); cur = []; }
+            } else {
+                if (cur.length) cur.push({ text: ' ', bold: false, italic: false });
+                cur.push(...b.segments);
+            }
+        });
+        if (cur.length) bodyParagraphs.push(cur);
+
+        return {
+            subjectText, greeting,
+            bodyParagraphs: bodyParagraphs.length ? bodyParagraphs : [[{ text: rawText.trim(), bold: false, italic: false }]]
+        };
+    } catch (e) {
+        return plainFallback();
+    }
+}
+
+// Rich-text word-wrap + draw for one paragraph, carrying each word's own
+// bold/italic (from parseGeneratedLetterBodyRich()'s segments) through to
+// the PDF — the rich-text counterpart of drawJustifiedParagraph(), used
+// wherever a template wants an edited letter's bold/italic to actually
+// show. justify=true both-edges-aligns every line except the last (same
+// convention as drawJustifiedParagraph); justify=false is plain
+// left-aligned, for templates that don't justify their body text.
+function drawRichParagraph(doc, segments, x, y, maxW, font, size, color, lineHeight, justify) {
+    const words = [];
+    (segments || []).forEach(seg => {
+        (seg.text || '').split(/(\s+)/).forEach(part => {
+            if (part === '' || /^\s+$/.test(part)) return;
+            words.push({ text: part, bold: !!seg.bold, italic: !!seg.italic });
+        });
+    });
+    if (!words.length) return y;
+
+    const styleOf = w => (w.bold && w.italic) ? 'bolditalic' : w.bold ? 'bold' : w.italic ? 'italic' : 'normal';
+    const widthOf = w => { doc.setFont(font, styleOf(w)); doc.setFontSize(size); return doc.getTextWidth(w.text); };
+    doc.setFont(font, 'normal'); doc.setFontSize(size);
+    const spaceW = doc.getTextWidth(' ');
+
+    const lines = [];
+    let cur = [], curW = 0;
+    words.forEach(w => {
+        const ww = widthOf(w);
+        const extra = cur.length ? spaceW : 0;
+        if (curW + extra + ww > maxW && cur.length) {
+            lines.push(cur);
+            cur = [w]; curW = ww;
+        } else {
+            cur.push(w); curW += extra + ww;
+        }
+    });
+    if (cur.length) lines.push(cur);
+
+    doc.setTextColor(color[0], color[1], color[2]);
+    lines.forEach((lineWords, i) => {
+        const isLast = i === lines.length - 1;
+        if (!justify || isLast || lineWords.length === 1) {
+            let cx = x;
+            lineWords.forEach((w, wi) => {
+                doc.setFont(font, styleOf(w));
+                doc.setFontSize(size);
+                doc.setTextColor(color[0], color[1], color[2]);
+                doc.text(w.text, cx, y);
+                cx += widthOf(w) + spaceW;
+            });
+        } else {
+            const widths = lineWords.map(widthOf);
+            const totalW = widths.reduce((a, b) => a + b, 0);
+            const gap = (maxW - totalW) / (lineWords.length - 1);
+            let cx = x;
+            lineWords.forEach((w, wi) => {
+                doc.setFont(font, styleOf(w));
+                doc.setFontSize(size);
+                doc.setTextColor(color[0], color[1], color[2]);
+                doc.text(w.text, cx, y);
+                cx += widths[wi] + gap;
+            });
+        }
+        y += lineHeight;
+    });
+    return y;
+}
+
 // Small flat vector icon badge (filled circle + a simple white glyph)
 // for a phone / email / location contact line. Plain shapes rather than
 // icon-font glyphs or literal handset/envelope illustrations, since

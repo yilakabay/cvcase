@@ -66,7 +66,7 @@ window.LETTER_TEMPLATES_LIB['blush-ribbon'] = {
         drawRibbonCorner(doc, 0, 0, 1, 1, PEACH_SOFT, PEACH_DARK);
         drawRibbonCorner(doc, pageW, pageH, -1, -1, PEACH_SOFT, PEACH_DARK);
 
-        const parsed = parseGeneratedLetterBody(ctx.rawText || '');
+        const parsed = parseGeneratedLetterBodyRich(ctx);
 
         // ── Applicant contact block, right-aligned, plain weight ─────────
         const dateStr = formatOrdinalDate(new Date());
@@ -117,16 +117,9 @@ window.LETTER_TEMPLATES_LIB['blush-ribbon'] = {
 
         // ── Body paragraphs, LEFT-aligned (not justified, per reference) ─
         const bottomReserve = 150;
-        doc.setFont('helvetica', 'normal');
-        doc.setFontSize(11.5);
-        doc.setTextColor(TEXT_SOFT[0], TEXT_SOFT[1], TEXT_SOFT[2]);
         for (const para of parsed.bodyParagraphs) {
             if (y > pageH - bottomReserve) { doc.addPage(); y = 72; }
-            const lines = wrapPlainTextLines(doc, para, maxW, 'helvetica', 'normal', 11.5);
-            lines.forEach(words => {
-                doc.text(words.join(' '), mL, y);
-                y += 17;
-            });
+            y = drawRichParagraph(doc, para, mL, y, maxW, 'helvetica', 11.5, TEXT_SOFT, 17, false);
             y += 14;
         }
 

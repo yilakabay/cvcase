@@ -64,7 +64,7 @@ window.LETTER_TEMPLATES_LIB['slate-accent'] = {
         drawPaleWaves(doc, 24, 24, 1, 1, SLATE);          // top-left
         drawPaleWaves(doc, pageW - 24, pageH - 24, -1, -1, SLATE); // bottom-right
 
-        const parsed = parseGeneratedLetterBody(ctx.rawText || '');
+        const parsed = parseGeneratedLetterBodyRich(ctx);
 
         // ── Name, big bold serif, wraps onto its own lines ───────────────
         let y = 86;
@@ -131,7 +131,7 @@ window.LETTER_TEMPLATES_LIB['slate-accent'] = {
                 doc.addPage();
                 y = 72;
             }
-            y = drawJustifiedParagraph(doc, para, mL, y, maxW, 'times', 11.5, TEXT, 18);
+            y = drawRichParagraph(doc, para, mL, y, maxW, 'times', 11.5, TEXT, 18, true);
             y += 16;
         }
 

@@ -69,7 +69,7 @@ window.LETTER_TEMPLATES_LIB['gold-elegant'] = {
         drawPaleSwirl(doc, pageW, 0, -1, 1, GOLD_PALE);   // top-right
         drawPaleSwirl(doc, 0, pageH, 1, -1, GOLD_PALE);   // bottom-left
 
-        const parsed = parseGeneratedLetterBody(ctx.rawText || '');
+        const parsed = parseGeneratedLetterBodyRich(ctx);
 
         let y = 96;
 
@@ -150,7 +150,7 @@ window.LETTER_TEMPLATES_LIB['gold-elegant'] = {
         const bottomReserve = 160;
         for (const para of parsed.bodyParagraphs) {
             if (y > pageH - bottomReserve) { doc.addPage(); y = 72; }
-            y = drawJustifiedParagraph(doc, para, mL, y, maxW, 'times', 11.5, TEXT, 18);
+            y = drawRichParagraph(doc, para, mL, y, maxW, 'times', 11.5, TEXT, 18, true);
             y += 14;
         }
 
