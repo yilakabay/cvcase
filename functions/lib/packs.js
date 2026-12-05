@@ -58,23 +58,41 @@ function formatCT(n) {
 // i.e. ~2 ETB of fee/VAT, and per the admin's own report this can run
 // higher on larger transfers. That overage is Telebirr's fee, not money
 // the user is owed back, so it should never be flagged as refund-eligible
-// "excess" the way a genuine overpayment on CBE would be. CBE/CBE Birr
-// bank transfers don't have this fee-inclusion behavior, so the tolerance
-// only applies to Telebirr.
-const TELEBIRR_FEE_TOLERANCE_ETB = 10;
+// "excess" the way a genuine overpayment would be.
+//
+// CBE now gets the same treatment (per the admin's own follow-up report):
+// a CBE transfer made via the *USSD code* (as opposed to the CBE Birr/
+// mobile-banking app) also deducts a small transaction fee on top of the
+// amount the payer intended to send, so a CBE payment can likewise come in
+// a few Birr over the pack price without that overage being a genuine
+// overpayment. pending_payments only ever stores paymentMethod as 'cbe' or
+// 'telebirr' (app.html has exactly those two payment-method screens) with
+// no further distinction between a CBE transfer made via USSD vs. the app
+// itself, so — same as Telebirr — the tolerance is applied to every CBE
+// payment rather than trying to guess which channel was used.
+const BANK_FEE_TOLERANCE_ETB = 10;
+// Kept as an alias so any other file that still imports the old name
+// keeps working unchanged.
+const TELEBIRR_FEE_TOLERANCE_ETB = BANK_FEE_TOLERANCE_ETB;
+
+// Payment methods whose small excess (within BANK_FEE_TOLERANCE_ETB) is
+// absorbed as the provider's own transfer fee/VAT rather than surfaced as
+// refund-eligible. Both of this app's two real payment channels charge
+// such a fee, so both get the same margin.
+const FEE_TOLERANT_METHODS = ['telebirr', 'cbe'];
 
 // Decides whether a payment amount can buy the pack the user chose, and how
 // much (if any) is left over. Mirrors the old plan logic: we never silently
 // give a different pack than the one chosen. Any excess is handled by the
-// existing Refund / Tip system — except, for Telebirr, up to
-// TELEBIRR_FEE_TOLERANCE_ETB of overage, which is absorbed as the
-// provider's own fee/VAT rather than surfaced as refund-eligible.
+// existing Refund / Tip system — except, for Telebirr and CBE, up to
+// BANK_FEE_TOLERANCE_ETB of overage, which is absorbed as the provider's
+// own fee/VAT rather than surfaced as refund-eligible.
 function computeVerifyOutcome(chosenPackId, amount, paymentMethod) {
   const pack = resolvePack(chosenPackId);
   if (!pack) return { canVerify: false, pack: null };
   if (amount < pack.price) return { canVerify: false, pack };
   const rawExcess     = Math.round((amount - pack.price) * 100) / 100;
-  const feeTolerance  = (paymentMethod === 'telebirr') ? TELEBIRR_FEE_TOLERANCE_ETB : 0;
+  const feeTolerance  = FEE_TOLERANT_METHODS.includes(paymentMethod) ? BANK_FEE_TOLERANCE_ETB : 0;
   const excess        = Math.max(0, Math.round((rawExcess - feeTolerance) * 100) / 100);
   return { canVerify: true, pack, tierPrice: pack.price, tokens: pack.tokens, excess };
 }
@@ -93,5 +111,6 @@ async function creditTokens(usersCol, userId, tokens) {
 module.exports = {
   PACKS, LEGACY_ALIASES, resolvePack, MIN_PACK_PRICE,
   STARTER_TOKENS, MIGRATION_PLAN_TOKENS, TELEBIRR_FEE_TOLERANCE_ETB,
+  BANK_FEE_TOLERANCE_ETB, FEE_TOLERANT_METHODS,
   formatCT, computeVerifyOutcome, creditTokens
 };
