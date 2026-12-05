@@ -3142,6 +3142,62 @@
             }
         }
 
+        // ── Job-detail quick-generate: small sequential step tracker ──────────
+        // A compact version of the same idea as the main Letter tab's
+        // buildProgressUI/advanceStep (STEPS, above): small circles, gray and
+        // pending until reached, spinning while the active step is in
+        // progress, a green check once it's done. This flow skips CV/JD
+        // extraction (it reuses the stored profile's CV text and the job's
+        // own description directly), so those two steps are a quick,
+        // deliberate pause rather than real work — still shown so the
+        // progression reads the same way it does in the main flow.
+        const JL_STEPS = [
+            { id: 'jl-cv',        label: 'Looking at your CV...' },
+            { id: 'jl-jd',        label: 'Matching your CV with the job description...' },
+            { id: 'jl-gen',       label: 'Writing your letter...' },
+            { id: 'jl-humanize',  label: 'Humanizing your letter...' },
+        ];
+
+        function jlBuildProgressUI() {
+            const container = document.getElementById('jlProgressSteps');
+            if (!container) return;
+            container.innerHTML = '';
+            JL_STEPS.forEach(step => {
+                const row = document.createElement('div');
+                row.id = step.id;
+                row.className = 'flex items-center gap-2.5';
+                row.innerHTML = `
+                    <div id="${step.id}-icon" class="w-5 h-5 rounded-full border border-gray-200 bg-white flex-shrink-0 flex items-center justify-center dark:bg-gray-900 dark:border-gray-700">
+                        <span class="w-1.5 h-1.5 rounded-full bg-gray-200 block dark:bg-gray-700"></span>
+                    </div>
+                    <span id="${step.id}-label" class="text-sm text-gray-300">${step.label}</span>
+                `;
+                container.appendChild(row);
+            });
+        }
+
+        function jlSetStepDone(idx) {
+            const step = JL_STEPS[idx]; if (!step) return;
+            const icon = document.getElementById(`${step.id}-icon`), label = document.getElementById(`${step.id}-label`);
+            const DONE_SM = `<svg style="width:14px;height:14px;" fill="none" viewBox="0 0 24 24" stroke="#22c55e" stroke-width="3"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>`;
+            if (icon) { icon.style.cssText = 'width:20px;height:20px;flex-shrink:0;display:flex;align-items:center;justify-content:center;'; icon.innerHTML = DONE_SM; }
+            if (label) { label.className = 'text-sm text-emerald-600'; }
+        }
+
+        function jlSetStepActive(idx) {
+            const step = JL_STEPS[idx]; if (!step) return;
+            const icon = document.getElementById(`${step.id}-icon`), label = document.getElementById(`${step.id}-label`);
+            if (icon) { icon.style.cssText = 'width:20px;height:20px;border:2.5px solid #e5e7eb;border-top-color:#0088CC;border-radius:50%;animation:spin 0.8s linear infinite;flex-shrink:0;'; icon.innerHTML = ''; }
+            if (label) { label.className = 'text-sm font-medium text-gray-700 dark:text-gray-200'; }
+        }
+
+        function jlAdvanceStep(idx) {
+            for (let i = 0; i < idx; i++) jlSetStepDone(i);
+            if (idx < JL_STEPS.length) jlSetStepActive(idx);
+        }
+
+        function jlCompleteAllSteps() { JL_STEPS.forEach((_, i) => jlSetStepDone(i)); }
+
         async function generateLetterForJob() {
             if (!currentJobDetail) return;
             const errEl = document.getElementById('jobLetterError');
@@ -3206,6 +3262,8 @@
             // the real tokens after the letter is written.
             document.getElementById('jobLetterDateStep').classList.add('hidden');
             document.getElementById('jobLetterLoadingStep').classList.remove('hidden');
+            jlBuildProgressUI();
+            jlAdvanceStep(0);
             if (jobLetterBtn) {
                 jobLetterBtn.disabled = false;
                 jobLetterBtn.textContent = jobLetterBtnOriginalLabel;
@@ -3239,14 +3297,26 @@
                     if (profileUpdate.cvPdfBase64) { storedProfile.hasCvPdf = true; }
                 }
 
+                jlAdvanceStep(1);
+                await new Promise(r => setTimeout(r, 500));
+                jlAdvanceStep(2);
+                // Same cosmetic, timed transition as the main Letter tab (see
+                // humanizeTimer there): this is one opaque background job, so
+                // there's no real signal for "writing" finishing and
+                // "humanizing" starting — this just gives an honest sense of
+                // progress during the wait instead of one static spinner.
+                let jlHumanizeTimer = setTimeout(() => jlAdvanceStep(3), 9000);
                 const { res, data: genData } = await startLetterJob({ userId, sessionToken: getPw(), fullName, phone, email, address, appDate, cvText, jdText: currentJobDetail.fullDescription || '', jdUrl: null, targetPosition, extraPrompt });
                 handleCTResponse(res, genData);
-                if (!res.ok) throw new Error(friendlyError(genData.error, 'Letter generation failed.'));
+                if (!res.ok) { clearTimeout(jlHumanizeTimer); throw new Error(friendlyError(genData.error, 'Letter generation failed.')); }
                 const { jobId } = genData;
-                if (!jobId) throw new Error('Could not generate letter. Please try again.');
+                if (!jobId) { clearTimeout(jlHumanizeTimer); throw new Error('Could not generate letter. Please try again.'); }
                 const jobResult = await pollLetterJob(jobId, userId, getPw());
+                clearTimeout(jlHumanizeTimer);
                 const { letterText } = jobResult;
                 if (!letterText) throw new Error('Could not generate letter. Please try again.');
+                jlCompleteAllSteps();
+                await new Promise(r => setTimeout(r, 300));
 
                 // Feed the same globals the Letter tab's PDF/download logic already uses,
                 // so "Download PDF" below reuses that exact code path.
@@ -5115,10 +5185,11 @@
 
         // ── GENERATION PROGRESS UI ────────────────────────────────────────────
         const STEPS = [
-            { id: 'step-cv',   label: 'Organising your CV...' },
-            { id: 'step-jd',   label: 'Analysing the job description...' },
-            { id: 'step-gen',  label: 'Generating your letter' },
-            { id: 'step-done', label: 'Done' },
+            { id: 'step-cv',       label: 'Looking at your CV...' },
+            { id: 'step-jd',       label: 'Matching your CV with the job description...' },
+            { id: 'step-gen',      label: 'Writing your letter...' },
+            { id: 'step-humanize', label: 'Humanizing your letter...' },
+            { id: 'step-done',     label: 'Done' },
         ];
 
         let currentStep = -1;
@@ -6668,6 +6739,14 @@
 
             // ── Generate ──────────────────────────────────────────────────────
             advanceStep(2);
+            // Letter generation is one opaque background job — there's no real
+            // "writing" vs "humanizing" boundary we can observe from here. So
+            // this is a timed, cosmetic transition to the next step partway
+            // through the wait, giving an honest sense of progress instead of
+            // one long spinner on "Writing your letter...". It's cleared the
+            // moment the job actually finishes (or the request is stopped), so
+            // it never fights with the real result.
+            let humanizeTimer = setTimeout(() => { if (!generationStopped) advanceStep(3); }, 9000);
             try {
                 const { res: letterResponse, data: _genData } = await startLetterJob({ userId, sessionToken: getPw(), fullName, phone, email, address, appDate, cvText: cvTextForLetter, jdText: jdInputMode === 'url' ? null : (jdInputMode === 'prefill' ? prefilledJdText : jdText), jdUrl: jdInputMode === 'url' ? jdUrl : null, targetPosition, extraPrompt }, generationAbortController.signal);
                 if (handleCTResponse(letterResponse, _genData)) { const e = new Error('Not enough CT'); e.insufficientCT = true; throw e; }
@@ -6676,6 +6755,7 @@
                 if (!jobId) throw new Error('Could not generate letter. Please try again.');
                 if (generationStopped) return;
                 const jobResult = await pollLetterJob(jobId, userId, getPw(), { signal: generationAbortController.signal });
+                clearTimeout(humanizeTimer);
                 const { letterText } = jobResult;
                 if (!letterText) throw new Error('Could not generate letter. Please try again.');
                 if (generationStopped) return;
@@ -6683,6 +6763,8 @@
                 lastGeneratedLetterHtml = null;
 
                 advanceStep(3);
+                await new Promise(r => setTimeout(r, 300));
+                advanceStep(4);
                 await new Promise(r => setTimeout(r, 300));
                 completeAllSteps();
                 Object.keys(dotAnimFrames).forEach(stopDotAnimation);
@@ -6695,6 +6777,7 @@
                 }, 400);
 
             } catch(err) {
+                clearTimeout(humanizeTimer);
                 if (err.name === 'AbortError' || generationStopped) return;
                 if (err.insufficientCT) { resetToForm(); return; } // top-up prompt was already shown
                 const isNetwork = err instanceof TypeError && (err.message.toLowerCase().includes('network') || err.message.toLowerCase().includes('fetch') || err.message.toLowerCase().includes('failed to fetch'));
@@ -7524,10 +7607,12 @@
                 <button id="jobLetterGenerateBtn" onclick="generateLetterForJob()" class="w-full mt-5 bg-indigo-500 text-white py-2.5 rounded-full text-sm font-semibold hover:bg-indigo-600 transition-colors">Generate Letter</button>
             </div>
 
-            <!-- Step 2: loading -->
-            <div id="jobLetterLoadingStep" class="hidden py-10 text-center">
-                <div class="w-8 h-8 mx-auto mb-3 rounded-full border-[3px] border-gray-200 border-t-indigo-500 animate-spin dark:border-gray-700"></div>
-                <p class="text-sm text-gray-500 font-medium dark:text-gray-400">Writing your letter…</p>
+            <!-- Step 2: loading — small sequential step tracker (see jlAdvanceStep),
+                 mirroring the same look as the main Letter tab's progress list
+                 but compact: a column of circles, gray/pending until reached,
+                 spinning while active, a green check once done. -->
+            <div id="jobLetterLoadingStep" class="hidden py-6">
+                <div id="jlProgressSteps" class="flex flex-col gap-2 max-w-[260px] mx-auto"></div>
             </div>
 
         </div>
