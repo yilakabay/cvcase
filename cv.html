@@ -2424,16 +2424,21 @@
       if (!res.ok) return;
       const data = await res.json();
       const templates = (data && data.templates) || [];
-      if (!templates.length) return;
-      CV_TEMPLATES.unshift(...templates.map(t => ({ id: t.id, name: t.name, thumb: t.thumb, noPhoto: !!t.noPhoto })));
-      // Re-render if the gallery screen happens to already be open (it may
-      // have rendered once already, from the built-ins only, before this
-      // network round trip finished).
-      const galleryEl = document.getElementById('templateGallery');
-      if (galleryEl && !galleryEl.classList.contains('hidden')) renderTemplateGallery();
+      if (templates.length) {
+        CV_TEMPLATES.unshift(...templates.map(t => ({ id: t.id, name: t.name, thumb: t.thumb, noPhoto: !!t.noPhoto })));
+      }
     } catch (e) {
       // Offline or function unavailable — gallery already works with the
       // built-in templates, so this is silent rather than surfacing an error.
+    } finally {
+      // Either way, the check has now happened — "No templates yet" is only
+      // ever allowed to show after this, never while still loading.
+      cvTemplatesChecked = true;
+      // Re-render if the gallery screen happens to already be open (it may
+      // have rendered once already, as a loading spinner, before this
+      // network round trip finished).
+      const galleryEl = document.getElementById('templateGallery');
+      if (galleryEl && !galleryEl.classList.contains('hidden')) renderTemplateGallery();
     }
   }
 
@@ -2778,8 +2783,28 @@
   // photos, since that's the more realistic preview of the finished look.
   let galleryShowPhoto = true;
 
+  // Whether the initial fetchCustomCvTemplates() round trip has finished
+  // (success OR failure — either way, "has this been checked" is what
+  // decides whether "No templates yet" is allowed to show). CV_TEMPLATES
+  // starts empty and is populated purely by that fetch, so without this
+  // flag the very first render would show "No templates yet" for the
+  // instant before the network reply arrives.
+  let cvTemplatesChecked = false;
+
+  // How many cards of the current tab's filtered list are shown at once.
+  // Reset to the first page whenever the tab changes or the gallery is
+  // (re)opened, and bumped by 10 each time "Load more" is pressed.
+  const GALLERY_PAGE_SIZE = 10;
+  let galleryVisibleCount = GALLERY_PAGE_SIZE;
+
   function setGalleryPhotoTab(showPhoto) {
     galleryShowPhoto = showPhoto;
+    galleryVisibleCount = GALLERY_PAGE_SIZE;
+    renderTemplateGallery();
+  }
+
+  function loadMoreGalleryTemplates() {
+    galleryVisibleCount += GALLERY_PAGE_SIZE;
     renderTemplateGallery();
   }
 
@@ -2796,6 +2821,17 @@
 
     const grid = document.getElementById('templateGrid');
     grid.innerHTML = '';
+
+    if (!cvTemplatesChecked) {
+      grid.className = 'grid grid-cols-1 gap-4';
+      grid.innerHTML = `
+        <div class="col-span-full flex flex-col items-center justify-center py-16 gap-3 text-gray-400 dark:text-gray-500">
+          <div class="w-7 h-7 border-[3px] border-indigo-400 border-t-transparent rounded-full animate-spin"></div>
+          <p class="text-sm">Loading templates…</p>
+        </div>`;
+      return;
+    }
+
     // Templates flagged noPhoto:true belong to the Without photo tab; all
     // others belong to With photo.
     const visible = CV_TEMPLATES.filter(t => galleryShowPhoto ? !t.noPhoto : !!t.noPhoto);
@@ -2805,7 +2841,8 @@
       return;
     }
     grid.className = 'grid grid-cols-2 sm:grid-cols-3 gap-4';
-    visible.forEach(tpl => {
+    const page = visible.slice(0, galleryVisibleCount);
+    page.forEach(tpl => {
       // Fall back to the no-photo thumb if a with-photo variant hasn't been
       // generated yet for this template, so a missing thumbPhoto never
       // shows a broken image.
@@ -2820,6 +2857,19 @@
         </div>`;
       grid.appendChild(card);
     });
+
+    // "Load more" — loads the next page of already-fetched templates (the
+    // 'list' endpoint returns up to 100 in one call; this just reveals them
+    // 10 at a time rather than dumping the whole gallery on screen at once).
+    if (visible.length > galleryVisibleCount) {
+      const loadMoreWrap = document.createElement('div');
+      loadMoreWrap.className = 'col-span-full flex justify-center mt-2';
+      loadMoreWrap.innerHTML = `
+        <button onclick="loadMoreGalleryTemplates()" class="px-5 py-2 rounded-full text-sm font-semibold border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors">
+          Load more
+        </button>`;
+      grid.appendChild(loadMoreWrap);
+    }
   }
 
   function showGallery() {
@@ -2829,6 +2879,7 @@
     // minimum), so the back arrow is always shown.
     document.getElementById('galleryBackBtn').classList.remove('hidden');
     document.getElementById('galleryBackBtn').classList.add('flex');
+    galleryVisibleCount = GALLERY_PAGE_SIZE;
     renderTemplateGallery();
     closeSidebar();
   }
