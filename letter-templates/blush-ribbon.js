@@ -6,7 +6,7 @@
 // swirling in from the top-left and bottom-right corners, a right-aligned
 // applicant contact block (name/phone/email/address/date, NOT bold — plain
 // weight, unlike navy-contact.js's bold header), a left-aligned recipient
-// block (just the company name) underneath it, a centered
+// block ("The General Manager" / company name) underneath it, a centered
 // BOLD ALL-CAPS title line naming the role ("APPLICATION FOR ... ") instead
 // of a "SUBJECT: ..." line, a plain greeting, LEFT-aligned (not justified —
 // the reference image's body lines have a visibly ragged right edge) body
@@ -23,11 +23,9 @@
 // Hotel / 123 Anywhere St., Any City" lines are Canva's own placeholder
 // content, not data this app actually has — we only reliably know the
 // company's NAME (ctx.company, from the job posting the user is applying
-// to), never a hiring manager's title or the company's street address.
-// Per the admin's own follow-up ("the company name is enough"), this
-// template no longer invents a "The General Manager" title line either —
-// it prints just the company name, and nothing at all when even that
-// isn't available.
+// to), not its street address. Rather than guess or fabricate an address,
+// this template prints "The General Manager" + the company name only, and
+// omits the address line entirely when there's nothing real to put there.
 //
 // Known simplifications vs. the reference screenshot (documented rather
 // than silently guessed at):
@@ -83,14 +81,11 @@ window.LETTER_TEMPLATES_LIB['blush-ribbon'] = {
         });
 
         // ── Recipient block, left-aligned, below the contact block ──────
-        // Company name only — no "The General Manager" line. That was
-        // placeholder content copied from the reference design, naming a
-        // title this app has no real data for; the admin asked for it to
-        // be dropped since the company name on its own is enough.
         let ry = 150;
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(11.5);
         doc.setTextColor(TEXT[0], TEXT[1], TEXT[2]);
+        doc.text('The General Manager', mL, ry); ry += 17;
         if (company) { doc.text(company, mL, ry); ry += 17; }
 
         y = Math.max(y, ry) + 36;
