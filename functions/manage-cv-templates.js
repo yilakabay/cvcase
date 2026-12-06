@@ -15,7 +15,7 @@
 //   - This endpoint only controls what shows up in the gallery grid and
 //     under what id/name/thumbnail. Until a matching module is registered,
 //     cv-chat.mjs's resolveTemplate() quietly falls back to the default
-//     ('minimal') template for that id — so posting the gallery card first
+//     ('classic') template for that id — so posting the gallery card first
 //     and wiring up the real design afterward is safe; nothing breaks for
 //     a user who picks it in the meantime, they just get the default layout
 //     until the real one ships.

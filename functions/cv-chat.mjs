@@ -136,7 +136,7 @@
 // ── WHY A TOOL-USE LOOP, NOT JUST A CHAT ────────────────────────────────
 // The model is good at conversation, judgment, and writing — but must
 // never "eyeball" whether a block of text fits a fixed-size PDF section.
-// So it's given tools that call into REAL code (lib/cv-template-minimal.js)
+// So it's given tools that call into REAL code (lib/cv-template-classic.js)
 // for anything that has to be exact:
 //
 //   check_template_fit(content) → runs the actual PDFKit measurement used
@@ -279,12 +279,9 @@ const require = createRequire(import.meta.url);
 // the client with every request) to its measure()/render() module. Adding
 // a new template later is just one more line here plus a new lib file.
 const TEMPLATES = {
-  minimal:          { name: 'Minimal / Scandinavian', mod: require('./lib/cv-template-minimal') },
   'navy-sidebar':   { name: 'Navy Sidebar',            mod: require('./lib/cv-template-navy-sidebar') },
-  'gold-header':    { name: 'Corporate Minimal Gold',  mod: require('./lib/cv-template-gold-header') },
   'teal-gold':      { name: 'Teal & Gold',             mod: require('./lib/cv-template-teal-gold') },
   'copper-diagonal':{ name: 'Diagonal Navy & Copper',  mod: require('./lib/cv-template-copper-diagonal') },
-  'emerald-hex':    { name: 'Emerald & Gold Hexagon',  mod: require('./lib/cv-template-emerald-hex') },
   'editorial':      { name: 'Editorial Column',        mod: require('./lib/cv-template-editorial') },
   'block-band':     { name: 'Gray Block & Black Band', mod: require('./lib/cv-template-block-band') },
   'classic':        { name: 'Classic / International',  mod: require('./lib/cv-template-classic') },
@@ -292,12 +289,17 @@ const TEMPLATES = {
   'banded':         { name: 'Banded Gray',             mod: require('./lib/cv-template-banded') },
   'timeline':       { name: 'Timeline Sidebar',        mod: require('./lib/cv-template-timeline') },
   'purple':         { name: 'Purple Executive',        mod: require('./lib/cv-template-purple') },
-  'orangeline':     { name: 'Orange Line',              mod: require('./lib/cv-template-orangeline') },
-  'navytitle':      { name: 'Navy Title',               mod: require('./lib/cv-template-navytitle') },
-  'graybox':        { name: 'Gray Box',                 mod: require('./lib/cv-template-graybox') },
   'blackband':      { name: 'Black Band',               mod: require('./lib/cv-template-blackband') }
 };
-const DEFAULT_TEMPLATE_ID = 'minimal';
+// The admin kept only these 11 designs in the gallery (2026-12-06) and asked
+// for every other template's code to be removed as dead code — see the
+// long comment above CV_TEMPLATES in cv.html for the full before/after list
+// of what was removed: minimal, gold-header, emerald-hex, orangeline,
+// navytitle, graybox (each deleted along with its functions/lib/cv-template-*
+// file). DEFAULT_TEMPLATE_ID moved off the deleted 'minimal' id onto
+// 'classic', a no-photo template, so a missing/unrecognized templateId
+// still resolves to something real instead of a require() of a deleted file.
+const DEFAULT_TEMPLATE_ID = 'classic';
 
 function resolveTemplate(templateId) {
   return TEMPLATES[templateId] || TEMPLATES[DEFAULT_TEMPLATE_ID];

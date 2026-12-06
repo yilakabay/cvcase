@@ -1296,19 +1296,17 @@
     });
   }
 
-  // ── Photo cropper — circle matches Minimal template's PHOTO_R exactly ──
-  // (The template draws a 64pt-diameter circle; the cropper below just
-  // needs the same ASPECT — a perfect circle — the actual output is
-  // exported at a fixed square resolution regardless of on-screen size.)
-  // (Which shape the on-screen guide draws depends on the selected
-  // template's actual photo frame — see CROP_SHAPES below. The exported
-  // photo itself is always a plain square crop with no shape baked in;
+  // ── Photo cropper — circle guide matches every surviving template's ──
+  // photo frame (all 11 kept designs use a plain circular photo), so the
+  // cropper always shows a perfect-circle guide now. (The exported photo
+  // itself is always a plain square crop with no shape baked in regardless;
   // see confirmCrop() for why.)
+  // (The two templates that used non-circle guides — gold-header's square
+  // and emerald-hex's hexagon — were removed from the gallery and deleted
+  // from the codebase on 2026-12-06, so CROP_SHAPES has no entries left.
+  // Re-add an entry here if a future template needs a non-circle guide.)
   const CROP_SHAPES = {
-    'gold-header': 'square',
-    'emerald-hex': 'hexagon'
-    // Any templateId not listed here (teal-gold, copper-diagonal,
-    // navy-sidebar, minimal, ...) uses the default 'circle' guide.
+    // Any templateId not listed here uses the default 'circle' guide.
   };
   function currentCropShape() {
     const tid = currentSession ? currentSession.templateId : null;
@@ -2391,19 +2389,19 @@
   //   banded              Banded Gray                    yes
   //   timeline            Timeline Sidebar                yes
   //   purple              Purple Executive                yes
-  //   orangeline          Orange Line                     yes
-  //   navytitle           Navy Title                       yes
-  //   graybox             Gray Box                         yes
   //   blackband           Black Band                       yes
   //   classic             Classic / International          yes
   //   block-band          Gray Block & Black Band          no
   //   editorial           Editorial Column                 no
-  //   minimal             Minimal / Scandinavian           no
   //   navy-sidebar        Navy Sidebar                      no
-  //   gold-header         Corporate Minimal Gold           no
   //   teal-gold           Teal & Gold                      no
   //   copper-diagonal     Diagonal Navy & Copper           no
-  //   emerald-hex         Emerald & Gold Hexagon           no
+  //
+  // (6 other designs — minimal, gold-header, emerald-hex, orangeline,
+  // navytitle, graybox — were removed from the gallery and deleted from the
+  // codebase on 2026-12-06 at the admin's request, since only the 11 above
+  // were ever kept in the live gallery. DEFAULT_TEMPLATE_ID in cv-chat.mjs
+  // moved from the deleted 'minimal' to 'classic'.)
   const CV_TEMPLATES = [];
 
   // Templates posted through admin.html's "CV Templates" page (gallery-only
