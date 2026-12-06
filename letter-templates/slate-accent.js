@@ -98,10 +98,18 @@ window.LETTER_TEMPLATES_LIB['slate-accent'] = {
             const r = 12;
             doc.setFont('helvetica', 'normal');
             doc.setFontSize(11);
+            // Every row's icon+text group was previously right-aligned
+            // independently, so a long line (e.g. an email address) pushed
+            // its own icon further left than a short one (e.g. a phone
+            // number) — the icons ended up staggered instead of forming a
+            // straight column. Fixed by sizing the icon column's left edge
+            // (gx) ONCE from the WIDEST row's group width, then reusing
+            // that same gx for every row — so every icon starts at the same
+            // x regardless of how long that row's own text is, and only
+            // the longest line actually touches the right margin.
+            const maxGroupW = Math.max(...items.map(item => r * 2 + 10 + doc.getTextWidth(item.text)));
+            const gx = pageW - mR - maxGroupW;
             items.forEach(item => {
-                const textW = doc.getTextWidth(item.text);
-                const groupW = r * 2 + 10 + textW;
-                const gx = pageW - mR - groupW;
                 drawContactIcon(doc, item.icon, gx + r, cy, r, SLATE);
                 doc.setTextColor(TEXT[0], TEXT[1], TEXT[2]);
                 doc.text(item.text, gx + r * 2 + 10, cy + 4);
