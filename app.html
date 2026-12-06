@@ -4846,7 +4846,24 @@
         // Telegram chat with the bot, since that's the only way to deliver a
         // file when running inside Telegram's in-app browser. Shows the
         // "Successfully sent" confirmation on success.
+        // Mirrors functions/send-telegram-file.js's own MAX_FILE_BYTES — kept
+        // in sync manually (no shared config file between client/server in
+        // this app). Sized against NETLIFY'S synchronous-function request
+        // body cap (~6MB buffered), not Telegram's much larger 50MB bot
+        // upload limit: the file travels here as base64 (+~33% size) inside
+        // a JSON body, so a raw PDF much over ~4MB gets rejected by Netlify's
+        // platform before send-telegram-file.js ever runs. Checking this
+        // client-side, before paying the cost of base64-encoding a huge
+        // buffer, turns what used to be a silent/confusing failure (merging
+        // several scanned or photo-heavy PDFs together easily produced a
+        // file past the real ceiling) into one clear, actionable message.
+        const TELEGRAM_SEND_MAX_BYTES = 4 * 1024 * 1024;
+
         async function sendPdfToTelegramBot(pdfBytes, filename) {
+            if (pdfBytes.byteLength > TELEGRAM_SEND_MAX_BYTES) {
+                showMessage('error', 'This PDF is too large to send to Telegram (over ' + Math.floor(TELEGRAM_SEND_MAX_BYTES / (1024 * 1024)) + 'MB). Try merging fewer files, or smaller/lower-resolution PDFs.');
+                return false;
+            }
             showLoadingOverlay('Sending to Telegram…');
             try {
                 const base64 = arrayBufferToBase64(pdfBytes);

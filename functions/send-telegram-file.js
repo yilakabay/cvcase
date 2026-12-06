@@ -22,7 +22,23 @@ const { checkSession } = require('./lib/session');
 const uri    = process.env.MONGODB_URI;
 const client = new MongoClient(uri, { maxPoolSize: 10, minPoolSize: 1, maxIdleTimeMS: 30000 });
 
-const MAX_FILE_BYTES = 20 * 1024 * 1024; // Telegram's own bot upload limit is 50MB; keep well under it
+// IMPORTANT: this is NOT sized against Telegram's 50MB bot-upload limit —
+// it's sized against Netlify's OWN synchronous-function request body cap,
+// which is the real bottleneck here and was the actual cause of "merged PDF
+// fails to send to the bot" reports. Netlify buffers a sync function's
+// incoming request body up to ~6MB; the client sends the PDF as base64 (not
+// raw bytes), which inflates it by ~33%, and the JSON wrapper
+// ({userId, sessionToken, fileBase64, filename}) adds a little more on top.
+// A merged PDF that's merely under the old 20MB ceiling (easy to hit when
+// merging several scanned/photo-heavy PDFs, or a letter+long CV) therefore
+// got silently rejected by Netlify's platform-level request-size limit
+// BEFORE this function ever ran — which is why there was nothing to find in
+// this function's own error logs: the request never reached it. 4MB of raw
+// PDF bytes is the largest that reliably clears that whole pipeline with
+// headroom; this is checked both here (server-side source of truth) and
+// client-side in app.html's sendPdfToTelegramBot() (to fail fast with a
+// clear message instead of a silent/opaque network error).
+const MAX_FILE_BYTES = 4 * 1024 * 1024;
 
 // Builds a multipart/form-data request body manually (no external
 // dependency needed) for Telegram's sendDocument endpoint, which requires a
@@ -113,8 +129,11 @@ exports.handler = async (event, context) => {
   } catch {
     return { statusCode: 400, body: JSON.stringify({ error: 'Invalid file data.' }) };
   }
-  if (fileBuffer.length === 0 || fileBuffer.length > MAX_FILE_BYTES) {
-    return { statusCode: 400, body: JSON.stringify({ error: 'File is invalid or too large to send.' }) };
+  if (fileBuffer.length === 0) {
+    return { statusCode: 400, body: JSON.stringify({ error: 'File is invalid or empty.' }) };
+  }
+  if (fileBuffer.length > MAX_FILE_BYTES) {
+    return { statusCode: 400, body: JSON.stringify({ error: 'This PDF is too large to send to Telegram (over ' + Math.floor(MAX_FILE_BYTES / (1024 * 1024)) + 'MB). Try merging fewer files, or smaller/lower-resolution PDFs.' }) };
   }
 
   try {
