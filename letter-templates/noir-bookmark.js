@@ -58,22 +58,34 @@ window.LETTER_TEMPLATES_LIB['noir-bookmark'] = {
         const RULE  = [60, 60, 60];
 
         // ── Black "bookmark" ribbon tag, top-left corner ─────────────────
-        const ribbonW = 92, ribbonH = 128, notch = 34;
+        // Sized from the reference screenshot's own proportions (measured
+        // directly off its pixels: a ~190×174px tag with a ~33px notch on
+        // a 1414×2000px page, i.e. ~13.4% of page width and ~8.7% of page
+        // height) — NOT the earlier guessed 92×128/notch 34, which came out
+        // visibly oversized (too tall in particular) next to the real
+        // design once compared side-by-side against a rendered PDF.
+        const ribbonW = 80, ribbonH = 73, notch = 14;
         drawBookmarkRibbon(doc, mL, 0, ribbonW, ribbonH, notch, BLACK);
 
         // ── "Cover Letter" label, bold, top-right ────────────────────────
+        // Baseline at y≈85pt — measured from the same reference image, the
+        // label sits a little lower than the ribbon's own bottom edge
+        // (ribbonH above), not vertically centered on it.
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(15);
         doc.setTextColor(BLACK[0], BLACK[1], BLACK[2]);
         const labelText = 'Cover Letter';
-        doc.text(labelText, pageW - mR - doc.getTextWidth(labelText), 62);
+        doc.text(labelText, pageW - mR - doc.getTextWidth(labelText), 85);
 
         // ── Full-width rule, below the ribbon + label ────────────────────
-        let y = Math.max(ribbonH, 80) + 24;
+        // y≈100pt in the reference, just under both the ribbon and the
+        // label — not pushed further down by the ribbon's old, oversized
+        // height.
+        let y = 100;
         doc.setDrawColor(RULE[0], RULE[1], RULE[2]);
         doc.setLineWidth(1);
         doc.line(mL, y, pageW - mR, y);
-        y += 40;
+        y += 24; // matches the reference's rule-to-date gap
 
         const parsed = parseGeneratedLetterBodyRich(ctx);
 
