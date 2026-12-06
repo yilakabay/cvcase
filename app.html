@@ -4860,9 +4860,14 @@
         const TELEGRAM_SEND_MAX_BYTES = 4 * 1024 * 1024;
 
         async function sendPdfToTelegramBot(pdfBytes, filename) {
+            // Too big for the bot-chat path (see TELEGRAM_SEND_MAX_BYTES'
+            // comment above) — rather than just failing, fall back to a
+            // direct-to-device download via downloadOversizedPdfInTelegram(),
+            // which sidesteps Netlify's request-body cap entirely by
+            // uploading the file in small chunks and then handing Telegram
+            // (or the system browser) a plain URL to fetch on its own.
             if (pdfBytes.byteLength > TELEGRAM_SEND_MAX_BYTES) {
-                showMessage('error', 'This PDF is too large to send to Telegram (over ' + Math.floor(TELEGRAM_SEND_MAX_BYTES / (1024 * 1024)) + 'MB). Try merging fewer files, or smaller/lower-resolution PDFs.');
-                return false;
+                return downloadOversizedPdfInTelegram(pdfBytes, filename);
             }
             showLoadingOverlay('Sending to Telegram…');
             try {
@@ -4888,6 +4893,73 @@
             } catch (err) {
                 hideLoadingOverlay();
                 showMessage('error', userFacingError(err));
+                return false;
+            }
+        }
+
+        // Companion to TELEGRAM_SEND_MAX_BYTES above: a merged PDF too big
+        // to send through the bot chat (Netlify's own request-body cap)
+        // isn't actually too big to get onto the user's device — it just
+        // can't travel in ONE request. This uploads it to functions/temp-pdf.js
+        // in small chunks (each well under the per-request cap) and gets
+        // back a plain HTTPS URL for the assembled file, which something
+        // OTHER than our function then fetches directly:
+        //   - Telegram Mini Apps on Bot API >= 8.0 expose
+        //     Telegram.WebApp.downloadFile({url, file_name}, cb), which
+        //     hands the URL to Telegram's own native app to fetch and save —
+        //     entirely outside any of our functions' size limits.
+        //   - Older Telegram clients (no downloadFile) fall back to
+        //     window.open(url), which Telegram typically hands off to the
+        //     system/external browser, where a normal download works.
+        // The file is deleted from storage the moment it's fetched (or after
+        // 10 minutes if never fetched) — see temp-pdf.js's own header
+        // comment — so nothing lingers server-side beyond this one handoff.
+        const TEMP_PDF_CHUNK_BYTES = 3 * 1024 * 1024;
+
+        async function downloadOversizedPdfInTelegram(pdfBytes, filename) {
+            showLoadingOverlay('Preparing your file…');
+            try {
+                const id = 'dl' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+                const bytes = new Uint8Array(pdfBytes);
+                const totalChunks = Math.ceil(bytes.byteLength / TEMP_PDF_CHUNK_BYTES);
+
+                for (let i = 0; i < totalChunks; i++) {
+                    const slice = bytes.subarray(i * TEMP_PDF_CHUNK_BYTES, Math.min((i + 1) * TEMP_PDF_CHUNK_BYTES, bytes.byteLength));
+                    const dataBase64 = arrayBufferToBase64(slice.buffer.slice(slice.byteOffset, slice.byteOffset + slice.byteLength));
+                    const res = await fetch('/.netlify/functions/temp-pdf', {
+                        method: 'POST', headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ action: 'chunk', id, index: i, dataBase64 })
+                    });
+                    if (!res.ok) throw new Error('chunk upload failed');
+                }
+
+                const finishRes = await fetch('/.netlify/functions/temp-pdf', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ action: 'finish', id, totalChunks, filename })
+                });
+                if (!finishRes.ok) throw new Error('finish failed');
+
+                const downloadUrl = location.origin + '/.netlify/functions/temp-pdf?id=' + encodeURIComponent(id);
+                hideLoadingOverlay();
+
+                const tg = window.Telegram && window.Telegram.WebApp;
+                if (tg && typeof tg.downloadFile === 'function') {
+                    tg.downloadFile({ url: downloadUrl, file_name: filename }, (accepted) => {
+                        if (accepted) showMessage('success', 'Downloading ' + filename + '…');
+                        // accepted === false just means the user declined the
+                        // native download prompt — nothing to show for that.
+                    });
+                } else {
+                    // Older Telegram client without downloadFile() — Telegram
+                    // generally hands an external link like this off to the
+                    // system browser, where this triggers a normal download.
+                    window.open(downloadUrl, '_blank');
+                    showMessage('success', 'Opening ' + filename + ' in your browser to download…');
+                }
+                return true;
+            } catch (err) {
+                hideLoadingOverlay();
+                showMessage('error', 'Could not prepare this file for download. Please try again.');
                 return false;
             }
         }
