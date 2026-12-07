@@ -3,7 +3,6 @@
   "version": "1.0.0",
   "description": "Backend functions for CVerve application",
   "dependencies": {
-    "@netlify/blobs": "^8.1.0",
     "mongodb": "^5.7.0",
     "pdf-parse": "^1.1.1",
     "mammoth": "^1.6.0",
