@@ -2491,7 +2491,11 @@
         title: currentSession.title,
         titleManual: currentSession.titleManual,
         messages: currentSession.messages,
-        displayLog: currentSession.displayLog
+        displayLog: currentSession.displayLog,
+        // Persist the confirmed profile photo alongside everything else, so
+        // it survives a reload/app close and a long gap before the user
+        // comes back to edit — see loadSession() and functions/cv-sessions.js.
+        photoBase64: photoBase64 || null
       });
     } catch (e) { console.error('Saving chat failed (will retry on the next turn):', e); }
   }
@@ -2971,6 +2975,12 @@
         displayLog: data.session.displayLog || []
       };
       conversationMessages = currentSession.messages.slice();
+      // Restore the confirmed profile photo from durable, server-side storage
+      // (resetChatUIForSession() just cleared the in-memory variable to null
+      // for THIS load — without this, every reopened session would look like
+      // it never had a photo, and the next edit would silently render without
+      // one). See functions/cv-sessions.js and saveSessionToServer().
+      photoBase64 = data.session.photoBase64 || null;
       resetCvUiStringsTranslationCache();
 
       let lastPdfWrap = null; // tracks the most recently shown PDF card during replay, so a 'continue' entry right after it can be linked up — see below

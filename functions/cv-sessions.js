@@ -161,14 +161,15 @@ exports.handler = async (event, context) => {
             title: doc.title, titleManual: !!doc.titleManual,
             pinned: !!doc.pinned,
             createdAt: doc.createdAt, updatedAt: doc.updatedAt,
-            messages: doc.messages || [], displayLog: doc.displayLog || []
+            messages: doc.messages || [], displayLog: doc.displayLog || [],
+            photoBase64: doc.photoBase64 || null
           }
         })
       };
     }
 
     if (action === 'save') {
-      const { sessionId, templateId, templateName, title, titleManual, messages, displayLog } = body;
+      const { sessionId, templateId, templateName, title, titleManual, messages, displayLog, photoBase64 } = body;
       if (!sessionId) return { statusCode: 400, body: JSON.stringify({ error: 'sessionId is required' }) };
 
       const now = new Date();
@@ -177,16 +178,29 @@ exports.handler = async (event, context) => {
         displayLog: Array.isArray(displayLog) ? displayLog : []
       });
 
+      // The user's confirmed profile photo, stored durably per-session so it
+      // survives a page reload / app close / long gap before the user comes
+      // back to edit — previously this lived ONLY in a client-side in-memory
+      // JS variable (cv.html's `photoBase64`), which is wiped on every reload
+      // and when a session is reopened from the sidebar. That meant any edit
+      // made after a reload silently rendered the CV without the photo, with
+      // no error. $set only when the client actually sent a value (including
+      // explicit null to mean "photo removed"); when the field is simply
+      // absent from this save (e.g. a save that fired before a photo turn),
+      // leave whatever was already stored untouched instead of clobbering it.
+      const setFields = {
+        userId, sessionId, templateId, templateName,
+        title: (title || '').toString().slice(0, 200),
+        titleManual: !!titleManual,
+        messages: doc.messages, displayLog: doc.displayLog,
+        updatedAt: now
+      };
+      if (photoBase64 !== undefined) setFields.photoBase64 = photoBase64 || null;
+
       await col.updateOne(
         { userId, sessionId },
         {
-          $set: {
-            userId, sessionId, templateId, templateName,
-            title: (title || '').toString().slice(0, 200),
-            titleManual: !!titleManual,
-            messages: doc.messages, displayLog: doc.displayLog,
-            updatedAt: now
-          },
+          $set: setFields,
           $setOnInsert: { createdAt: now }
         },
         { upsert: true }
