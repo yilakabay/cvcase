@@ -402,29 +402,73 @@ function timeLeft(startedAt) {
 // surrounding chatter past a generous window gets summarized away.
 const MAX_RAW_MESSAGES = 60;     // once the history exceeds this many messages, compact it
 const KEEP_RECENT_MESSAGES = 30; // ...and keep this many of the most recent ones verbatim
-function compactMessagesIfNeeded(msgs) {
-  if (msgs.length <= MAX_RAW_MESSAGES) return msgs;
 
-  let latestContent = null;
-  for (let i = msgs.length - 1; i >= 0 && !latestContent; i--) {
+// Scans backward for the most recent check_template_fit/finalize_pdf tool
+// call that carries a `content` argument — that's always the single most
+// current, complete snapshot of the CV the model is building (or has
+// already built), whichever tool produced it last. Shared by both
+// compaction paths below.
+function findLatestContentCall(msgs) {
+  for (let i = msgs.length - 1; i >= 0; i--) {
     const m = msgs[i];
     if (m.role !== 'assistant' || !Array.isArray(m.tool_calls)) continue;
     for (const tc of m.tool_calls) {
       if (!tc.function || (tc.function.name !== 'finalize_pdf' && tc.function.name !== 'check_template_fit')) continue;
       try {
         const args = JSON.parse(tc.function.arguments || '{}');
-        if (args && args.content) { latestContent = args.content; break; }
+        if (args && args.content) return { index: i, name: tc.function.name, content: args.content };
       } catch { /* malformed args — keep scanning further back */ }
     }
   }
+  return null;
+}
 
+// Once finalize_pdf has happened at all, NOTHING from before that render is
+// still needed to handle anything that comes after — the entire build
+// history (every document upload, every back-and-forth about wording, every
+// earlier check_template_fit draft) was only ever in service of producing
+// that finalized content, and it's now fully captured in the content object
+// finalize_pdf was called with. So rather than waiting for the general
+// MAX_RAW_MESSAGES/60 safety net below, compact down to "the finalized CV +
+// whatever's happened since" on EVERY turn once a finalize_pdf exists,
+// regardless of how short the conversation is. This is what makes a small
+// post-finalization request ("add French as a language") cost roughly what
+// it should — the finalized content plus the new ask — instead of re-paying
+// to re-read the entire build history just to answer it.
+const POST_FINALIZE_KEEP_RECENT = 20; // safety cap on how much post-finalize back-and-forth can build back up before this, too, gets trimmed
+
+function compactMessagesIfNeeded(msgs) {
   const hasSystem = msgs[0] && msgs[0].role === 'system';
   const system = hasSystem ? [msgs[0]] : [];
   const rest = hasSystem ? msgs.slice(1) : msgs;
+
+  const latest = findLatestContentCall(msgs);
+
+  if (latest && latest.name === 'finalize_pdf') {
+    // `latest.index` is an index into the FULL `msgs` array; translate it to
+    // an index into `rest` (which has the leading system message removed),
+    // then keep only what comes strictly AFTER that finalize_pdf call's own
+    // assistant message — i.e. its tool result onward, which is exactly
+    // "everything that's happened since the CV was rendered".
+    const restIdx = hasSystem ? latest.index - 1 : latest.index;
+    const since = rest.slice(restIdx + 1);
+    const kept = since.length > POST_FINALIZE_KEEP_RECENT ? since.slice(-POST_FINALIZE_KEEP_RECENT) : since;
+    const memoryNote = [{
+      role: 'system',
+      content: 'The CV has already been finalized and rendered once. The current, confirmed CV content exactly as last finalized is below — treat it as fully accurate and current, and do not ask the user to repeat anything already here. If the user now asks for any change or addition, update this content directly and call finalize_pdf again to re-render it:\n\n' + JSON.stringify(latest.content)
+    }];
+    return [...system, ...memoryNote, ...kept];
+  }
+
+  // No finalize_pdf yet — still mid-build, where more of the raw recent
+  // back-and-forth genuinely still matters. Fall back to the original,
+  // more conservative count-based trim.
+  if (msgs.length <= MAX_RAW_MESSAGES) return msgs;
+
   const recent = rest.slice(-KEEP_RECENT_MESSAGES);
-  const memoryNote = latestContent ? [{
+  const memoryNote = latest ? [{
     role: 'system',
-    content: 'An earlier part of this conversation has been summarized to keep things fast — none of the user\'s actual information is lost. The CV content object exactly as last confirmed is below; treat it as fully accurate and current, and keep building on it precisely as if you had the entire original history:\n\n' + JSON.stringify(latestContent)
+    content: 'An earlier part of this conversation has been summarized to keep things fast — none of the user\'s actual information is lost. The CV content object exactly as last confirmed is below; treat it as fully accurate and current, and keep building on it precisely as if you had the entire original history:\n\n' + JSON.stringify(latest.content)
   }] : [];
 
   return [...system, ...memoryNote, ...recent];
