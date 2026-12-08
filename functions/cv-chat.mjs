@@ -651,11 +651,8 @@ const TOOLS = [
     type: 'function',
     function: {
       name: 'recall_original_document',
-      description: 'Fetches the ORIGINAL, exact extracted text of a document the user uploaded earlier in this chat (old CV, certificate, transcript, etc), word-for-word as it was first extracted — use this when the user asks for something in the exact original wording/formatting of a file they attached, and that wording is no longer visible above (e.g. "put it back exactly how my PDF had it", "use the exact wording from my certificate"). Never guess or approximate this from memory or from the current content object — if the exact original wording actually matters, call this instead. If the user uploaded more than one document, pass `filenameHint` with any part of the filename or a short description of which one they mean; omit it to get the most recently uploaded one.',
-      parameters: {
-        type: 'object',
-        properties: { filenameHint: { type: 'string', description: 'Optional: part of the filename, or a short description (e.g. "the certificate", "my old CV"), to pick which uploaded document to fetch when more than one was uploaded. Omit to get the most recent upload.' } }
-      }
+      description: 'Fetches the ORIGINAL, exact extracted text of EVERY document the user has uploaded earlier in this chat (old CV, certificate, transcript, etc), word-for-word as it was first extracted — use this when the user asks for something in the exact original wording/formatting of a file they attached, and that wording is no longer visible above (e.g. "put it back exactly how my PDF had it", "use the exact wording from my certificate"). Never guess or approximate this from memory or from the current content object — if the exact original wording actually matters, call this instead. Takes no arguments: it always returns every stored document (there are never more than a handful), each labeled with its filename — read through them yourself and use whichever one is actually relevant to what the user is asking about, the same way you would if you were rereading the original upload message.',
+      parameters: { type: 'object', properties: {} }
     }
   },
   {
@@ -969,7 +966,19 @@ async function recallEarlierConversation(db, userId, sessionId) {
   return { ok: true, transcript };
 }
 
-async function recallOriginalDocument(db, userId, sessionId, filenameHint) {
+// Deliberately does NOT try to match which uploaded file the user means by
+// comparing `filenameHint`-style text against stored filenames — a literal
+// name/substring match has exactly the same blind spot keyword-searching the
+// conversation does (see recallEarlierConversation's own comment): a user
+// who says "my certificate" when the file was actually uploaded as
+// `scan003.pdf` would get no match at all, silently. At most
+// MAX_STORED_DOCS (5) documents are ever stored per session, so instead this
+// just returns ALL of them (filename + extracted text) in one call, and lets
+// the model's own understanding — which already knows what the user is
+// asking for and what each document's content/filename looks like — pick
+// the right one itself, the same way it would if it had read the original
+// upload messages directly.
+async function recallOriginalDocument(db, userId, sessionId) {
   if (!sessionId) {
     return { ok: false, error: 'No session to recall from (this chat has not been saved yet).' };
   }
@@ -978,13 +987,11 @@ async function recallOriginalDocument(db, userId, sessionId, filenameHint) {
   if (!docs.length) {
     return { ok: true, found: false, message: 'No uploaded document text is stored for this chat.' };
   }
-  let match = null;
-  if (filenameHint && typeof filenameHint === 'string') {
-    const hint = filenameHint.toLowerCase();
-    match = docs.slice().reverse().find(d => d.filename && d.filename.toLowerCase().includes(hint));
-  }
-  if (!match) match = docs[docs.length - 1]; // most recent upload
-  return { ok: true, found: true, filename: match.filename, extractedText: match.extractedText };
+  return {
+    ok: true,
+    found: true,
+    documents: docs.map(d => ({ filename: d.filename, extractedText: d.extractedText }))
+  };
 }
 
 async function callTool(name, args, latestPhotoBase64, templateId, userId, db, sessionId) {
@@ -997,7 +1004,7 @@ async function callTool(name, args, latestPhotoBase64, templateId, userId, db, s
       return await recallEarlierConversation(db, userId, sessionId);
     }
     if (name === 'recall_original_document') {
-      return await recallOriginalDocument(db, userId, sessionId, args && args.filenameHint);
+      return await recallOriginalDocument(db, userId, sessionId);
     }
     if (name === 'check_template_fit') {
       const result = template.measure(withPhoto(args.content, latestPhotoBase64));
