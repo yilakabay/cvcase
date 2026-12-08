@@ -1718,7 +1718,11 @@
         newUserText: turn.userText || undefined,
         newUserFiles: serverFiles.length ? serverFiles : undefined,
         photoBase64: turn.photoBase64 || undefined,
-        templateId: currentSession ? currentSession.templateId : undefined
+        templateId: currentSession ? currentSession.templateId : undefined,
+        // Lets the server fetch durably-stored data for THIS chat on demand
+        // (recall_original_document / recall_earlier_conversation) — see
+        // functions/cv-chat.mjs and functions/cv-sessions.js.
+        sessionId: currentSession ? currentSession.id : undefined
       }, setThinkPhase);
       settleLogoMark();
 

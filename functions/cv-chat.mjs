@@ -437,6 +437,17 @@ function findLatestContentCall(msgs) {
 // to re-read the entire build history just to answer it.
 const POST_FINALIZE_KEEP_RECENT = 20; // safety cap on how much post-finalize back-and-forth can build back up before this, too, gets trimmed
 
+// Same reasoning as the finalize_pdf case above, but for check_template_fit:
+// once the model has run a fit check at all, everything before THAT call was
+// only ever in service of producing the content object it was called with —
+// that content is the model's current draft, fully captured right there.
+// Originally this case fell through to the generic MAX_RAW_MESSAGES/60 trim
+// below, which meant a user who went back and forth on fit/wording many
+// times before ever finalizing still re-paid to re-read the growing history
+// (including the full text of any uploaded documents) on every single
+// check, even though each check only ever needs "the current draft content
+// + whatever's been asked since". Compacting this on every turn, the same
+// way as the finalize_pdf case, keeps that flat instead of climbing.
 function compactMessagesIfNeeded(msgs) {
   const hasSystem = msgs[0] && msgs[0].role === 'system';
   const system = hasSystem ? [msgs[0]] : [];
@@ -444,24 +455,27 @@ function compactMessagesIfNeeded(msgs) {
 
   const latest = findLatestContentCall(msgs);
 
-  if (latest && latest.name === 'finalize_pdf') {
+  if (latest && (latest.name === 'finalize_pdf' || latest.name === 'check_template_fit')) {
     // `latest.index` is an index into the FULL `msgs` array; translate it to
     // an index into `rest` (which has the leading system message removed),
-    // then keep only what comes strictly AFTER that finalize_pdf call's own
+    // then keep only what comes strictly AFTER that tool call's own
     // assistant message — i.e. its tool result onward, which is exactly
-    // "everything that's happened since the CV was rendered".
+    // "everything that's happened since that content was last confirmed".
     const restIdx = hasSystem ? latest.index - 1 : latest.index;
     const since = rest.slice(restIdx + 1);
     const kept = since.length > POST_FINALIZE_KEEP_RECENT ? since.slice(-POST_FINALIZE_KEEP_RECENT) : since;
     const memoryNote = [{
       role: 'system',
-      content: 'The CV has already been finalized and rendered once. The current, confirmed CV content exactly as last finalized is below — treat it as fully accurate and current, and do not ask the user to repeat anything already here. If the user now asks for any change or addition, update this content directly and call finalize_pdf again to re-render it:\n\n' + JSON.stringify(latest.content)
+      content: (latest.name === 'finalize_pdf'
+        ? 'The CV has already been finalized and rendered once. The current, confirmed CV content exactly as last finalized is below — treat it as fully accurate and current, and do not ask the user to repeat anything already here. If the user now asks for any change or addition, update this content directly and call finalize_pdf again to re-render it:\n\n'
+        : 'The CV is still being drafted, not yet finalized. The current draft content exactly as last checked with check_template_fit is below — treat it as fully accurate and current, and do not ask the user to repeat anything already here. Keep refining this content directly based on what the user asks next:\n\n'
+      ) + JSON.stringify(latest.content) + '\n\nIf the user references something from earlier that is not visible above (the exact original wording of an uploaded document, or anything else said earlier in this chat that genuinely is not captured in the content above), do not guess or ask them to repeat it — call recall_original_document or recall_earlier_conversation first.'
     }];
     return [...system, ...memoryNote, ...kept];
   }
 
-  // No finalize_pdf yet — still mid-build, where more of the raw recent
-  // back-and-forth genuinely still matters. Fall back to the original,
+  // Neither tool has ever been called yet (e.g. still uploading/describing
+  // documents before the first fit check) — fall back to the original,
   // more conservative count-based trim.
   if (msgs.length <= MAX_RAW_MESSAGES) return msgs;
 
@@ -583,7 +597,8 @@ LinkedIn is entirely optional and only comes up if the user brings it up or want
 - Call polish_review_text exactly ONCE per CV, at step 5, on the content that just passed check_template_fit. Never call it again for the same CV — including after edits, after the first PDF, or on a later re-render. Any later wording change is something you write yourself, matching the tone polish_review_text already set.
 - You never need to include a photoBase64 field — the app handles the photo automatically when rendering.
 - The PDF is delivered to the user as a real file message in this Telegram chat, not as an in-app download link — always phrase it that way ("I've sent it to you here in the chat"), never "click download" or "open the link".
-- There is only ONE kind of rendered file in this whole conversation — the finished CV PDF. Never refer to anything as a "preview" — every render is the current, real version of the finished document.`;
+- There is only ONE kind of rendered file in this whole conversation — the finished CV PDF. Never refer to anything as a "preview" — every render is the current, real version of the finished document.
+- This conversation may have been summarized to save cost — you will be told so explicitly if it has. That means some earlier parts (an uploaded document's exact original wording, or something said earlier that isn't reflected in the current content object) may no longer be visible to you directly, even though the user may refer to it casually, assuming you already know it, in any wording or language, without flagging that it's from "earlier" at all. Never guess at specifics you don't actually have, never ask the user to repeat something they already told you, and never claim something was never mentioned without checking first: call recall_original_document for an uploaded file's exact original text, or recall_earlier_conversation for anything else from earlier in this chat. Only if BOTH genuinely have nothing relevant should you tell the user you don't have that information and ask them to clarify.`;
 }
 
 // OpenAI-style function-calling schema (the B.AI gateway is OpenAI-API-compatible).
@@ -630,6 +645,25 @@ const TOOLS = [
         properties: { content: { type: 'object' } },
         required: ['content']
       }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'recall_original_document',
+      description: 'Fetches the ORIGINAL, exact extracted text of a document the user uploaded earlier in this chat (old CV, certificate, transcript, etc), word-for-word as it was first extracted — use this when the user asks for something in the exact original wording/formatting of a file they attached, and that wording is no longer visible above (e.g. "put it back exactly how my PDF had it", "use the exact wording from my certificate"). Never guess or approximate this from memory or from the current content object — if the exact original wording actually matters, call this instead. If the user uploaded more than one document, pass `filenameHint` with any part of the filename or a short description of which one they mean; omit it to get the most recently uploaded one.',
+      parameters: {
+        type: 'object',
+        properties: { filenameHint: { type: 'string', description: 'Optional: part of the filename, or a short description (e.g. "the certificate", "my old CV"), to pick which uploaded document to fetch when more than one was uploaded. Omit to get the most recent upload.' } }
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'recall_earlier_conversation',
+      description: 'Fetches the full, word-for-word saved transcript of this chat (everything the user and you have said in it), including parts no longer visible above because this conversation has been summarized to save cost. Use this whenever the user references something earlier in THIS conversation (in any wording, in any language, as casually as talking to a friend) that is not covered by the current CV content shown above and is not an uploaded document (use recall_original_document for those) — never guess, never ask the user to repeat something they already told you, and never say you don\'t have it without checking here first.',
+      parameters: { type: 'object', properties: {} }
     }
   }
 ];
@@ -895,11 +929,75 @@ function buildPolishPrompt(content) {
   ].join('\n');
 }
 
-async function callTool(name, args, latestPhotoBase64, templateId, userId) {
+// Full saved transcript text for recall_earlier_conversation, built from the
+// session's displayLog (cv-sessions.js) — this is the one place the FULL,
+// uncompacted human-readable conversation already lives durably (unlike
+// `messages`, which is both compacted for the AI and trimmed again in
+// storage). Capped to a generous but bounded character budget: this is a
+// rare, occasional lookup, not something paid on every turn, so it's fine
+// for it to cost noticeably more than a normal turn — it just must never be
+// unbounded.
+const RECALL_TRANSCRIPT_CHAR_BUDGET = 20000;
+
+async function fetchSessionDoc(db, userId, sessionId) {
+  if (!sessionId) return null;
+  const col = db.collection('cv_sessions');
+  return col.findOne({ userId, sessionId });
+}
+
+async function recallEarlierConversation(db, userId, sessionId) {
+  if (!sessionId) {
+    return { ok: false, error: 'No session to recall from (this chat has not been saved yet).' };
+  }
+  const doc = await fetchSessionDoc(db, userId, sessionId);
+  if (!doc || !Array.isArray(doc.displayLog) || !doc.displayLog.length) {
+    return { ok: true, transcript: '(Nothing earlier found — this appears to be the start of the conversation.)' };
+  }
+  const lines = doc.displayLog
+    .filter(e => e && (e.role === 'user' || e.role === 'assistant') && typeof e.text === 'string' && e.text.trim())
+    .map(e => (e.role === 'user' ? 'User: ' : 'You (assistant): ') + e.text.trim());
+  let transcript = lines.join('\n');
+  if (transcript.length > RECALL_TRANSCRIPT_CHAR_BUDGET) {
+    // Keep the MOST RECENT lines within budget rather than the oldest — the
+    // thing being recalled is almost always something said at some point in
+    // an otherwise-forgotten middle stretch, but a transcript this long only
+    // happens in an unusually long chat, where the tail end is still more
+    // likely relevant than the very first lines.
+    transcript = '[...earlier lines cut to stay within budget...]\n' +
+      transcript.slice(transcript.length - RECALL_TRANSCRIPT_CHAR_BUDGET);
+  }
+  return { ok: true, transcript };
+}
+
+async function recallOriginalDocument(db, userId, sessionId, filenameHint) {
+  if (!sessionId) {
+    return { ok: false, error: 'No session to recall from (this chat has not been saved yet).' };
+  }
+  const doc = await fetchSessionDoc(db, userId, sessionId);
+  const docs = (doc && Array.isArray(doc.uploadedDocs)) ? doc.uploadedDocs : [];
+  if (!docs.length) {
+    return { ok: true, found: false, message: 'No uploaded document text is stored for this chat.' };
+  }
+  let match = null;
+  if (filenameHint && typeof filenameHint === 'string') {
+    const hint = filenameHint.toLowerCase();
+    match = docs.slice().reverse().find(d => d.filename && d.filename.toLowerCase().includes(hint));
+  }
+  if (!match) match = docs[docs.length - 1]; // most recent upload
+  return { ok: true, found: true, filename: match.filename, extractedText: match.extractedText };
+}
+
+async function callTool(name, args, latestPhotoBase64, templateId, userId, db, sessionId) {
   try {
     const template = resolveTemplate(templateId).mod;
     if (name === 'request_photo_upload') {
       return { ok: true, message: 'The app will now show the photo-cropping frame the next time the user attaches an image.' };
+    }
+    if (name === 'recall_earlier_conversation') {
+      return await recallEarlierConversation(db, userId, sessionId);
+    }
+    if (name === 'recall_original_document') {
+      return await recallOriginalDocument(db, userId, sessionId, args && args.filenameHint);
     }
     if (name === 'check_template_fit') {
       const result = template.measure(withPhoto(args.content, latestPhotoBase64));
@@ -1151,7 +1249,7 @@ async function runTurn(event, emitPhase, handlerStarted) {
     return await handleTranslateUI(body, db);
   }
 
-  let { messages, newUserText, newUserFiles, photoBase64, templateId, sessionToken, uiLanguage, uiLanguageName } = body;
+  let { messages, newUserText, newUserFiles, photoBase64, templateId, sessionToken, uiLanguage, uiLanguageName, sessionId } = body;
   const template = resolveTemplate(templateId);
   messages = Array.isArray(messages) ? messages.slice() : [];
   if (!messages.length || messages[0].role !== 'system') {
@@ -1273,6 +1371,46 @@ async function runTurn(event, emitPhase, handlerStarted) {
       }
       combinedText += `\n\n[Attached file: ${f.filename}]\n${text}`;
     });
+
+    // Durably store each successfully-read file's own extracted text, keyed
+    // to this session, so recall_original_document can fetch it word-for-word
+    // later — even long after `messages` itself has been compacted/trimmed
+    // away (see compactMessagesIfNeeded and cv-sessions.js's MAX_MESSAGES
+    // trim, neither of which this needs to survive). Awaited (not
+    // fire-and-forget): this function's response can be sent and the
+    // process torn down as soon as the handler returns, which would silently
+    // drop an un-awaited write before it reached Mongo. Best-effort beyond
+    // that — a failure here should never break the actual chat turn.
+    if (sessionId) {
+      const toStore = results
+        .map((r, i) => ({ r, f: toRead[i] }))
+        .filter(({ r }) => !r.failed && typeof r.text === 'string' && r.text.trim());
+      if (toStore.length) {
+        try {
+          const col = db.collection('cv_sessions');
+          const MAX_STORED_DOCS = 5;           // mirrors cv-sessions.js's MAX_STORED_PDFS cap
+          const MAX_DOC_CHARS = 20000;          // generous but bounded per stored document
+          const newEntries = toStore.map(({ r, f }) => ({
+            filename: (f.filename || 'document').toString().slice(0, 150),
+            extractedText: clipText(r.text, MAX_DOC_CHARS, f.filename || 'This file'),
+            ts: Date.now()
+          }));
+          const existing = await col.findOne({ userId: body.userId, sessionId }, { projection: { uploadedDocs: 1 } });
+          const combined = [...((existing && existing.uploadedDocs) || []), ...newEntries].slice(-MAX_STORED_DOCS);
+          await col.updateOne(
+            { userId: body.userId, sessionId },
+            { $set: { uploadedDocs: combined } }
+            // No upsert: if the session doc doesn't exist yet (first-ever
+            // save for this chat hasn't happened), there's nothing to attach
+            // this to — cv.html's own saveSessionToServer() creates the doc,
+            // and the next file upload after that will persist fine.
+            // Silently skipping here is harmless either way.
+          );
+        } catch (e) {
+          console.error('cv-chat: failed to persist uploadedDocs for recall:', e.message);
+        }
+      }
+    }
 
     skipped.forEach((f, k) => {
       combinedText += `\n\n[Attached file: ${f.filename}]\n[NOT READ: only the first ${MAX_FILES_PER_TURN} files per message are read.]`;
@@ -1473,7 +1611,7 @@ async function runTurn(event, emitPhase, handlerStarted) {
         else if (tc.function.name === 'polish_review_text') emitPhase('polishing');
         else if (tc.function.name === 'finalize_pdf') emitPhase('presenting_file');
 
-        const toolResult = await callTool(tc.function.name, args, template.mod.noPhoto ? null : photoBase64, templateId, body.userId);
+        const toolResult = await callTool(tc.function.name, args, template.mod.noPhoto ? null : photoBase64, templateId, body.userId, db, sessionId);
 
         // polish_review_text makes its own billed AI call (Claude 5.5 Sonnet)
         // — add its real cost/usage to this turn's running totals, same as
