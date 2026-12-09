@@ -547,6 +547,12 @@
             { id: 'agy_5m',   tier: 'agency',     tokens: 5000000, price: 1899, label: '5,000,000 CT',  recommended: false }
         ];
         function fmtCT(n) { return Math.round(Number(n) || 0).toLocaleString('en-US'); }
+        // ── Letter case (0-CT bypass letters awaiting payment) ───────────────
+        let currentLetterId = null;       // set when the most recent generation was a 0-CT bypass letter
+        let currentLetterPaid = true;     // true for a normal CT-billed letter (always downloadable)
+        let _caseLetters = [];
+        let _letterPriceBirr = 5;
+        let _pendingLetterId = null;      // set while the payment sheet is open for a single-letter payment
         // Name of a purchased pack (used in notifications) — e.g. '1,000,000 CT'.
         function planLabel(p) { const k = TOPUP_PACKS.find(x => x.id === p); return k ? k.label : 'CT'; }
         function getPw() { return localStorage.getItem('cv_sessionToken') || ''; }
@@ -1886,6 +1892,7 @@
             attachEventListeners();
             setCurrentDate();
             loadStoredProfileFromServer();
+            refreshLetterCase();
 
             // Restore last active tab (default findjob — always accessible)
             const savedTab = localStorage.getItem('cv_activeTab') || 'findjob';
@@ -3341,6 +3348,7 @@
                 lastGeneratedLetterText = letterText;
                 lastGeneratedLetterHtml = null;
                 lastGeneratedFirstName  = fullName.split(' ')[0] || 'Letter';
+                onLetterJobResult(jobResult);
 
                 // Keep the hidden Letter-tab phone/email inputs in sync so PDF link
                 // building (which reads those fields) matches what was actually used.
@@ -4082,6 +4090,10 @@
             if (n.type === 'report_verified')   return `Your dispute for ${a} was verified by our team.`;
             if (n.type === 'report_rejected')   return `Your dispute for ${a} was reviewed.`;
             if (n.type === 'announcement')      return n.title || 'New announcement from CVcase.';
+            if (n.type === 'letter_payment_received') return `We received your ${a} letter payment. Reviewing now…`;
+            if (n.type === 'letter_payment_verified') return `Your letter is now downloadable!`;
+            if (n.type === 'letter_payment_rejected') return `Your letter payment could not be verified.`;
+            if (n.type === 'letters_settled_via_tokens') return `${fmtCT(n.ctDeducted)} CT used to pay for ${n.letterCount} saved letter(s).`;
             return 'New notification.';
         }
         function notifBodyText(n) {
@@ -4126,6 +4138,11 @@
             if (n.type === 'report_verified')  return `Your payment dispute for ${amt} has been carefully reviewed and verified by our team.` + (n.tokens ? ` ${fmtCT(n.tokens)} CT have been added to your balance.` : '') + excessLine;
             if (n.type === 'report_rejected')  { const r = n.reason ? `<br><br><strong>Reason:</strong> ${n.reason}` : ''; return `After reviewing your payment dispute for ${amt}, our team was unable to verify this transaction.${r}`; }
             if (n.type === 'announcement')     return `<strong>${n.title || 'Announcement'}</strong><br><br>${(n.body || '').replace(/\n/g,'<br>')}`;
+
+            if (n.type === 'letter_payment_received') return `We received your ${amt} payment for a saved letter. We review it soon — check the case icon, your letter will become downloadable once verified. If it's not downloadable within 30 minutes, you can report it from your account page.`;
+            if (n.type === 'letter_payment_verified') return `Your letter payment of ${amt} has been verified — it's now downloadable. Open it from the Letter tab or your case.`;
+            if (n.type === 'letter_payment_rejected') { const r = n.reason ? `<br><br><strong>Reason:</strong> ${n.reason}` : ''; return `We were unable to verify your ${amt} letter payment.${r} The letter stays saved in your case — you can try again.`; }
+            if (n.type === 'letters_settled_via_tokens') return `We subtracted <strong>${fmtCT(n.ctDeducted)} CT</strong> because you had ${n.letterCount} unpaid letter(s) saved in your case — they're all downloadable now.`;
             return '';
         }
 
@@ -5618,7 +5635,15 @@
             if (data && typeof data.tokenBalance === 'number') {
                 setUserBalance(data.tokenBalance);
             }
-            if (res && res.status === 402) { promptTopUp(); return true; }
+            if (res && res.status === 402) {
+                if (data && data.code === 'LETTER_CASE_FULL') {
+                    showMessage('error', data.error || 'Your case is full — pay for or top up before generating another letter.');
+                    openCaseModal();
+                } else {
+                    promptTopUp();
+                }
+                return true;
+            }
             return false;
         }
 
@@ -6572,20 +6597,23 @@
         }
         fetchCustomLetterTemplates();
 
-        function downloadLetterAsPdf() {
+        async function downloadLetterAsPdf() {
             if (!lastGeneratedLetterText && !lastGeneratedLetterHtml) { showMessage('error', 'No letter to download.'); return; }
+            if (!(await ensureLetterDownloadable())) return;
             const doc = buildLetterPdfDoc(selectedLetterTemplateId);
             const filename = lastGeneratedFirstName ? `${lastGeneratedFirstName}_Letter.pdf` : 'Letter.pdf';
             if (isRunningInTelegram()) {
                 sendPdfToTelegramBot(doc.output('arraybuffer'), filename);
-                return;
+            } else {
+                doc.save(filename);
+                showMessage('success', 'Letter downloaded!');
             }
-            doc.save(filename);
-            showMessage('success', 'Letter downloaded!');
+            markLetterDownloadedIfNeeded();
         }
 
         async function mergeLetterTextWithCv() {
             if (!lastGeneratedLetterText && !lastGeneratedLetterHtml) { showMessage('error', 'No letter to merge.'); return; }
+            if (!(await ensureLetterDownloadable())) return;
             let cvPdfSources = [];
             if (cvFilesArray.length > 0) {
                 showLoadingOverlay('Converting CV to PDF…');
@@ -6620,6 +6648,7 @@
                     document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
                     showMessage('success', 'Letter merged with CV and downloaded.');
                 }
+                markLetterDownloadedIfNeeded();
             } catch(err) { console.error('Merge error:', err); showMessage('error', 'Failed to merge. Please try again.'); }
             finally { hideLoadingOverlay(); }
         }
@@ -6917,6 +6946,7 @@
                 if (generationStopped) return;
                 lastGeneratedLetterText = letterText;
                 lastGeneratedLetterHtml = null;
+                onLetterJobResult(jobResult);
 
                 advanceStep(3);
                 jlAdvanceStep(3, 'ltr');
@@ -7084,6 +7114,7 @@
                 const el = document.getElementById(id);
                 if (el) el.classList.add('hidden');
             });
+            _pendingLetterId = null;
         }
         let _pendingPaymentMethod = null;
         // Per-method "don't show again" flags (in-memory; reset on page refresh)
@@ -7112,7 +7143,7 @@
             document.getElementById('payMethodChoice').classList.add('hidden');
             ['payMethodTelebirr','payMethodCBE'].forEach(id => document.getElementById(id).classList.add('hidden'));
             const _pk = TOPUP_PACKS.find(p => p.id === _pendingPlanChoice);
-            const planLbl = _pk ? `${_pk.label} — send ${_pk.price} ETB` : '—';
+            const planLbl = _pendingLetterId ? `Letter download — send ${_letterPriceBirr} ETB` : (_pk ? `${_pk.label} — send ${_pk.price} ETB` : '—');
             if (method === 'telebirr') {
                 document.getElementById('payMethodTelebirr').classList.remove('hidden');
                 document.getElementById('telebirrPlanChoiceLabel').textContent = planLbl;
@@ -7286,7 +7317,8 @@
                 showMessage('error', 'Please upload your payment screenshot first.');
                 return;
             }
-            if (!_pendingPlanChoice) {
+            const letterIdForThisPayment = _pendingLetterId;
+            if (!_pendingPlanChoice && !letterIdForThisPayment) {
                 showMessage('error', 'Please choose a CT pack first.');
                 return;
             }
@@ -7295,24 +7327,37 @@
             showLoadingOverlay('Submitting payment…');
             let _pmtRes, _pmtData;
             try {
-                _pmtRes  = await fetch('/.netlify/functions/process-payment', {
-                    method: 'POST', headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
+                const reqBody = letterIdForThisPayment
+                    ? {
+                        userId, sessionToken: localStorage.getItem('cv_sessionToken') || '',
+                        amount: extracted.amount, senderName: extracted.senderName,
+                        purpose: 'letter_single', letterId: letterIdForThisPayment,
+                        transactionId: extracted.transactionId, paymentMethod: method
+                    }
+                    : {
                         userId, sessionToken: localStorage.getItem('cv_sessionToken') || '',
                         amount: extracted.amount, senderName: extracted.senderName,
                         chosenPlan: _pendingPlanChoice,
                         transactionId: extracted.transactionId, paymentMethod: method
-                    })
+                    };
+                _pmtRes  = await fetch('/.netlify/functions/process-payment', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(reqBody)
                 });
                 _pmtData = await _pmtRes.json();
             } catch (networkErr) { hideLoadingOverlay(); showNetworkErrorPopup(); return; }
             hideLoadingOverlay();
             try {
                 if (_pmtRes.ok && _pmtData.success) {
-                    hasPendingPayment = true;
-                    renderBalanceDisplays();
-                    startSmartPolling();
-                    showMessage('success', _pmtData.message || 'We received your payment. Our system will review it and add your CT within a few minutes.');
+                    if (letterIdForThisPayment) {
+                        refreshLetterCase();
+                        showMessage('success', _pmtData.message || 'We received your payment. We review it soon — check the case icon, your letter will become downloadable once verified.');
+                    } else {
+                        hasPendingPayment = true;
+                        renderBalanceDisplays();
+                        startSmartPolling();
+                        showMessage('success', _pmtData.message || 'We received your payment. Our system will review it and add your CT within a few minutes.');
+                    }
                 } else if (_pmtRes.status >= 500) {
                     showSystemErrorPopup();
                 } else {
@@ -7334,6 +7379,272 @@
         }
         function closeNetworkErrorPopup() {
             document.getElementById('networkErrorPopup').classList.add('hidden');
+        }
+
+        // ── Letter Case: a 0-CT bypass letter is saved here until paid for ────
+        // (see generate-letter-background.js / functions/lib/letters.js). A
+        // normal, CT-billed letter never touches any of this — currentLetterId
+        // stays null and currentLetterPaid stays true, so the download
+        // functions above fall straight through.
+        function onLetterJobResult(jobResult) {
+            currentLetterId = jobResult.letterId || null;
+            currentLetterPaid = !currentLetterId;
+            if (currentLetterId) {
+                playLetterToCaseAnimation();
+                refreshLetterCase();
+                setTimeout(() => showLetterSavedModal(currentLetterId), 850);
+            }
+        }
+
+        async function ensureLetterDownloadable() {
+            if (!currentLetterId) return true; // normal CT-billed letter — never gated
+            if (currentLetterPaid) return true;
+            // Live re-check: an admin or the SMS auto-matcher may have verified
+            // this letter's payment while the user was away from this tab.
+            try {
+                const res = await fetch('/.netlify/functions/manage-letters', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ userId, sessionToken: getPw(), action: 'list' })
+                });
+                const data = await res.json();
+                if (data && data.success) {
+                    refreshLetterCaseFromData(data);
+                    const letter = (data.letters || []).find(l => l.letterId === currentLetterId);
+                    if (letter && (letter.status === 'paid' || letter.status === 'downloaded')) {
+                        currentLetterPaid = true;
+                        return true;
+                    }
+                }
+            } catch (e) { /* fall through to the paywall popup below */ }
+            openCaseModal();
+            showMessage('error', `This letter is saved in your case — pay ${_letterPriceBirr} ETB (or a CT package) to download it.`);
+            return false;
+        }
+
+        function markLetterDownloadedIfNeeded() {
+            if (!currentLetterId) return;
+            fetch('/.netlify/functions/manage-letters', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ userId, sessionToken: getPw(), action: 'mark-downloaded', letterId: currentLetterId })
+            }).catch(() => {});
+            refreshLetterCase();
+        }
+
+        function playLetterToCaseAnimation() {
+            const fab = document.getElementById('caseFab');
+            if (!fab) return;
+            fab.classList.remove('hidden');
+            const rect = fab.getBoundingClientRect();
+            const flyer = document.createElement('div');
+            flyer.textContent = '📄';
+            flyer.style.cssText = 'position:fixed;left:50%;top:38%;transform:translate(-50%,-50%) scale(1.5);font-size:2rem;z-index:10001;transition:left 0.75s cubic-bezier(.4,0,.2,1),top 0.75s cubic-bezier(.4,0,.2,1),transform 0.75s cubic-bezier(.4,0,.2,1),opacity 0.75s ease;pointer-events:none;';
+            document.body.appendChild(flyer);
+            const faceSpan = fab.querySelector('.case-fab-face');
+            if (faceSpan) faceSpan.textContent = '📂';
+            requestAnimationFrame(() => {
+                requestAnimationFrame(() => {
+                    flyer.style.left = (rect.left + rect.width / 2) + 'px';
+                    flyer.style.top  = (rect.top + rect.height / 2) + 'px';
+                    flyer.style.transform = 'translate(-50%,-50%) scale(0.2)';
+                    flyer.style.opacity = '0.15';
+                });
+            });
+            setTimeout(() => {
+                flyer.remove();
+                if (faceSpan) faceSpan.textContent = '💼';
+                fab.style.transition = 'transform 0.25s ease';
+                fab.style.transform = 'scale(1.3)';
+                setTimeout(() => { fab.style.transform = 'scale(1)'; }, 250);
+            }, 780);
+        }
+
+        function refreshLetterCaseFromData(data) {
+            _caseLetters = data.letters || [];
+            if (typeof data.letterPriceBirr === 'number') _letterPriceBirr = data.letterPriceBirr;
+            const unpaidCount = data.unpaidCount || 0;
+            const paidCount   = data.paidCount || 0;
+            const fab = document.getElementById('caseFab');
+            const ub  = document.getElementById('caseBadgeUnpaid');
+            const pb  = document.getElementById('caseBadgePaid');
+            if (fab) fab.classList.toggle('hidden', unpaidCount === 0 && paidCount === 0);
+            if (ub) { if (unpaidCount > 0) { ub.textContent = unpaidCount; ub.classList.remove('hidden'); } else ub.classList.add('hidden'); }
+            if (pb) { if (paidCount > 0) { pb.textContent = paidCount; pb.classList.remove('hidden'); } else pb.classList.add('hidden'); }
+            const modal = document.getElementById('caseModal');
+            if (modal && !modal.classList.contains('hidden')) renderCaseModal();
+        }
+
+        async function refreshLetterCase() {
+            if (!userId) return;
+            try {
+                const res = await fetch('/.netlify/functions/manage-letters', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ userId, sessionToken: getPw(), action: 'list' })
+                });
+                const data = await res.json();
+                if (data && data.success) refreshLetterCaseFromData(data);
+            } catch (e) { /* case badge just stays as it was */ }
+        }
+
+        function renderCaseModal() {
+            const body = document.getElementById('caseModalBody');
+            if (!body) return;
+            if (!_caseLetters.length) {
+                body.innerHTML = '<p class="text-sm text-gray-400 text-center py-6">No saved letters right now.</p>';
+                return;
+            }
+            body.innerHTML = _caseLetters.map((l, idx) => {
+                const num = idx + 1;
+                if (l.status === 'paid') {
+                    return `<div style="border:1px solid #bfdbfe;background:#eff6ff;border-radius:12px;padding:12px 14px;">
+                        <p style="font-weight:700;font-size:0.85rem;color:#1d4ed8;">Letter #${num} — Paid, ready to download</p>
+                        <p style="font-size:0.72rem;color:#3b82f6;margin-top:2px;">Open it from the Letter tab and tap Download.</p>
+                    </div>`;
+                }
+                let actionHtml;
+                if (l.hasPendingPayment) {
+                    actionHtml = `<p style="font-size:0.72rem;color:#92400e;margin-top:6px;">Payment under review — we'll notify you once it's verified.</p>` +
+                        (l.pendingCanReport ? `<button onclick="reportLetterPayment('${l.letterId}')" style="margin-top:6px;font-size:0.72rem;font-weight:700;color:#b45309;text-decoration:underline;background:none;border:none;cursor:pointer;padding:0;">Report — not resolved after 30 min</button>` : '');
+                } else {
+                    actionHtml = `<div class="flex gap-2 mt-2">
+                        <button onclick="openLetterPaymentPopup('${l.letterId}')" style="flex:1;background:#111827;color:#fff;font-weight:700;font-size:0.75rem;padding:7px 0;border-radius:999px;border:none;cursor:pointer;">Pay ${_letterPriceBirr} ETB</button>
+                        <button onclick="closeCaseModal();openUpgradeModal();" style="flex:1;background:#fff;color:#111827;font-weight:700;font-size:0.75rem;padding:7px 0;border-radius:999px;border:1.5px solid #e5e7eb;cursor:pointer;">Packages</button>
+                    </div>`;
+                }
+                return `<div style="border:1px solid #fecaca;background:#fef2f2;border-radius:12px;padding:12px 14px;">
+                    <p style="font-weight:700;font-size:0.85rem;color:#b91c1c;">Letter #${num} — Unpaid</p>
+                    ${actionHtml}
+                </div>`;
+            }).join('');
+        }
+
+        function openCaseModal() {
+            renderCaseModal();
+            document.getElementById('caseModal').classList.remove('hidden');
+            refreshLetterCase();
+        }
+        function closeCaseModal() {
+            document.getElementById('caseModal').classList.add('hidden');
+        }
+
+        async function reportLetterPayment(letterId) {
+            const letter = _caseLetters.find(l => l.letterId === letterId);
+            if (!letter || !letter.pendingId) return;
+            try {
+                const res = await fetch('/.netlify/functions/payment-report', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ userId, sessionToken: getPw(), pendingId: letter.pendingId })
+                });
+                const data = await res.json();
+                if (res.ok && data.success) { showMessage('success', data.message || 'Reported — our team will review it.'); refreshLetterCase(); }
+                else { showMessage('error', friendlyError(data.error, 'Could not submit report.')); }
+            } catch (e) { showMessage('error', 'Network error. Please try again.'); }
+        }
+
+        // ── "Your letter is saved" popup — shown right after a 0-CT bypass
+        // generation, and reachable again from the case modal's Pay button ───
+        let _lsLetterId = null, _lsTier = 'individual', _lsPackId = null;
+
+        function showLetterSavedModal(letterId) {
+            _lsLetterId = letterId; _lsTier = 'individual'; _lsPackId = null;
+            setLetterSavedTab('single');
+            document.getElementById('letterSavedModal').classList.remove('hidden');
+        }
+        function closeLetterSavedModal() {
+            document.getElementById('letterSavedModal').classList.add('hidden');
+        }
+        function setLetterSavedTab(tab) {
+            const single = document.getElementById('lsSingleTab');
+            const pack   = document.getElementById('lsPackTab');
+            const tb1 = document.getElementById('lsTabSingleBtn');
+            const tb2 = document.getElementById('lsTabPackBtn');
+            if (tab === 'single') {
+                single.classList.remove('hidden'); pack.classList.add('hidden');
+                tb1.style.background = '#111827'; tb1.style.color = '#fff';
+                tb2.style.background = 'transparent'; tb2.style.color = '#6b7280';
+            } else {
+                single.classList.add('hidden'); pack.classList.remove('hidden');
+                tb2.style.background = '#111827'; tb2.style.color = '#fff';
+                tb1.style.background = 'transparent'; tb1.style.color = '#6b7280';
+                renderLsPackList();
+            }
+        }
+        function setLsTier(t) { _lsTier = t; _lsPackId = null; renderLsPackList(); }
+        function selectLsPack(id) { _lsPackId = id; renderLsPackList(); }
+        function renderLsPackList() {
+            const tabs = document.getElementById('lsPackTabs');
+            tabs.innerHTML = Object.keys(TOPUP_TIER_INFO).map(t => {
+                const on = t === _lsTier;
+                return `<button onclick="setLsTier('${t}')" style="flex:1;padding:7px 0;border-radius:999px;font-weight:700;font-size:0.75rem;cursor:pointer;border:1.5px solid ${on?'#0088CC':'#e5e7eb'};background:${on?'#0088CC':'transparent'};color:${on?'#fff':'#6b7280'};">${TOPUP_TIER_INFO[t].label}</button>`;
+            }).join('');
+            document.getElementById('lsPackList').innerHTML = TOPUP_PACKS.filter(p => p.tier === _lsTier).map(p => {
+                const sel = p.id === _lsPackId;
+                return `<div onclick="selectLsPack('${p.id}')" style="cursor:pointer;border:2px solid ${sel?'#0088CC':'#e5e7eb'};border-radius:10px;padding:9px 12px;display:flex;align-items:center;justify-content:space-between;font-size:0.8rem;">
+                    <span style="font-weight:700;">${p.label}</span><span style="font-weight:800;color:#0088CC;">${p.price} ETB</span>
+                </div>`;
+            }).join('');
+            const btn = document.getElementById('lsPackPayBtn');
+            const pk = TOPUP_PACKS.find(p => p.id === _lsPackId);
+            if (pk) { btn.disabled = false; btn.style.opacity = '1'; btn.style.cursor = 'pointer'; btn.textContent = `Pay ${pk.price} ETB — get ${pk.label}`; }
+            else { btn.disabled = true; btn.style.opacity = '0.5'; btn.style.cursor = 'not-allowed'; btn.textContent = 'Select a package'; }
+        }
+        function proceedLetterSingle() {
+            const id = _lsLetterId;
+            closeLetterSavedModal();
+            openLetterPaymentPopup(id);
+        }
+        function proceedLetterPackage() {
+            if (!_lsPackId) return;
+            const id = _lsPackId;
+            closeLetterSavedModal();
+            openPaymentPopup(id);
+        }
+        function payLetterLater() {
+            closeLetterSavedModal();
+            refreshLetterCase();
+        }
+
+        // ── Pay-for-one-letter sheet — reuses the exact same payment UI (method
+        // choice, disclaimer, screenshot upload) as a CT top-up; only the
+        // request bodies differ (see _applyPaymentMethod/submitPayment above).
+        async function openLetterPaymentPopup(letterId) {
+            _pendingPlanChoice = null;
+            _pendingLetterId = letterId;
+            closeAccountDrawer();
+            const overlay = document.getElementById('paymentPopupOverlay');
+            const sheet   = document.getElementById('paymentPopupSheet');
+            const bg      = document.getElementById('paymentPopupBg');
+            const drag    = document.getElementById('paymentDragBar');
+            const isDesktop = window.innerWidth >= 768;
+            if (isDesktop) {
+                sheet.style.cssText = 'position:absolute;top:0;right:0;bottom:0;width:400px;border-radius:0;overflow-y:auto;transform:translateX(100%);transition:transform 0.3s ease-out;padding:24px;';
+                bg.style.cssText = 'display:none;';
+                if (drag) drag.style.display = 'none';
+            } else {
+                sheet.style.cssText = 'position:absolute;bottom:0;left:0;right:0;border-radius:24px 24px 0 0;transform:translateY(100%);transition:transform 0.3s ease-out;padding:24px 24px 32px;max-height:90vh;overflow-y:auto;';
+                bg.style.cssText = '';
+                if (drag) drag.style.display = '';
+            }
+            overlay.classList.remove('hidden');
+            requestAnimationFrame(() => {
+                requestAnimationFrame(() => {
+                    sheet.style.transform = isDesktop ? 'translateX(0)' : 'translateY(0)';
+                });
+            });
+            paymentPopupVisible = true;
+            localStorage.setItem('cv_popupOpen', 'payment');
+
+            let hasPendingLetterPayment = false;
+            try {
+                const res = await fetch('/.netlify/functions/process-payment', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ userId, checkOnly: true, purpose: 'letter_single', letterId })
+                });
+                const data = await res.json();
+                hasPendingLetterPayment = !!(data && data.hasPending);
+            } catch (e) { hasPendingLetterPayment = false; }
+
+            if (hasPendingLetterPayment) showPendingPaymentNotice();
+            else showPaymentMethodChoice();
         }
     </script>
     <style>
@@ -9818,6 +10129,61 @@ document.addEventListener('DOMContentLoaded', function() {
             <p class="text-sm text-gray-600 dark:text-gray-300">We've added a one-time <strong>welcome gift</strong> to your balance — no payment needed.</p>
             <p class="text-xs text-gray-500 dark:text-gray-400 mt-3">CT (CVcase Tokens) pay for the app's AI features: extracting and refining job postings, generating application letters, building your CV with AI, the job-fit check, and AI chat. Spend it on any of them — your gift never expires.</p>
             <button onclick="closeWelcomeBonusModal()" class="w-full mt-5 py-3 rounded-full font-bold text-sm text-white transition-all" style="background:linear-gradient(135deg,#f59e0b,#ec4899);">Awesome, let's go!</button>
+        </div>
+    </div>
+</div>
+
+<!-- ── Letter Case floating button + badges ────────────────────────────
+     A single global icon (shows on every tab, including the Letter tab
+     itself and the main app page, since this is one SPA with tab-switching
+     rather than separate pages) that tracks 0-CT bypass letters awaiting
+     payment. Hidden whenever the user has none. ── -->
+<button id="caseFab" onclick="openCaseModal()" class="hidden" style="position:fixed;right:16px;bottom:84px;z-index:9990;width:52px;height:52px;border-radius:999px;background:#111827;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(0,0,0,0.3);border:none;cursor:pointer;">
+    <span class="case-fab-face" style="font-size:1.4rem;">💼</span>
+    <span id="caseBadgeUnpaid" class="hidden" style="position:absolute;top:-4px;left:-4px;min-width:20px;height:20px;border-radius:999px;background:#ef4444;color:#fff;font-size:0.65rem;font-weight:800;display:flex;align-items:center;justify-content:center;border:2px solid #fff;"></span>
+    <span id="caseBadgePaid" class="hidden" style="position:absolute;top:-4px;right:-4px;min-width:20px;height:20px;border-radius:999px;background:#3b82f6;color:#fff;font-size:0.65rem;font-weight:800;display:flex;align-items:center;justify-content:center;border:2px solid #fff;"></span>
+</button>
+
+<!-- ── Letter Case modal — lists each saved letter with its pay/report action ── -->
+<div id="caseModal" class="hidden fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center z-[9995] px-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden dark:bg-gray-900" style="max-height:85vh;display:flex;flex-direction:column;">
+        <div style="background:linear-gradient(135deg,#111827,#1f2937);padding:18px 20px;flex-shrink:0;">
+            <div class="flex items-center justify-between">
+                <h2 class="text-white font-bold text-base">💼 Your Letters Case</h2>
+                <button onclick="closeCaseModal()" class="text-white text-lg w-7 h-7 flex items-center justify-center rounded-full hover:bg-white hover:bg-opacity-20">✕</button>
+            </div>
+        </div>
+        <div id="caseModalBody" class="p-4 flex flex-col gap-2.5" style="overflow-y:auto;"></div>
+    </div>
+</div>
+
+<!-- ── "Your letter is saved" popup — shown right after a 0-CT bypass
+     generation, and reachable again from the case modal's Pay button ── -->
+<div id="letterSavedModal" class="hidden fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center z-[9996] px-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden dark:bg-gray-900" style="max-height:92vh;display:flex;flex-direction:column;">
+        <div style="background:linear-gradient(135deg,#111827,#1f2937);padding:20px;flex-shrink:0;">
+            <div class="flex items-center justify-between mb-1">
+                <h2 class="text-white font-bold text-base">💼 Your letter is saved</h2>
+                <button onclick="closeLetterSavedModal()" class="text-white text-lg w-7 h-7 flex items-center justify-center rounded-full hover:bg-white hover:bg-opacity-20">✕</button>
+            </div>
+            <p style="color:rgba(255,255,255,0.78);font-size:0.78rem;line-height:1.4;">Don't worry, your letter is saved! You can pay 5 birr to download it, or pay once in a package to use it for future letter generations too — it's discounted and helps you in the future.</p>
+        </div>
+        <div class="p-4 flex flex-col gap-3" style="overflow-y:auto;">
+            <div class="flex gap-2">
+                <button id="lsTabSingleBtn" onclick="setLetterSavedTab('single')" style="flex:1;padding:8px 0;border-radius:999px;font-weight:700;font-size:0.78rem;cursor:pointer;border:1.5px solid #111827;">Pay for this letter</button>
+                <button id="lsTabPackBtn" onclick="setLetterSavedTab('packages')" style="flex:1;padding:8px 0;border-radius:999px;font-weight:700;font-size:0.78rem;cursor:pointer;border:1.5px solid #e5e7eb;">Packages</button>
+            </div>
+            <div id="lsSingleTab" class="flex flex-col gap-2">
+                <p class="text-xs text-gray-500 dark:text-gray-400">Pay a flat <strong>5 ETB</strong> and this one letter becomes downloadable once verified.</p>
+                <button onclick="proceedLetterSingle()" class="w-full py-3 rounded-full font-bold text-sm text-white cursor-pointer transition-all bg-indigo-600">Continue — 5 ETB</button>
+            </div>
+            <div id="lsPackTab" class="hidden flex-col gap-2.5">
+                <p class="text-xs text-gray-500 dark:text-gray-400">Buying any CT package also unlocks every letter currently saved in your case — discounted, and useful for future letters and other features too.</p>
+                <div id="lsPackTabs" class="flex gap-2"></div>
+                <div id="lsPackList" class="flex flex-col gap-2.5"></div>
+                <button id="lsPackPayBtn" onclick="proceedLetterPackage()" disabled class="w-full py-3 rounded-full font-bold text-sm bg-gray-200 text-gray-400 cursor-not-allowed transition-all dark:bg-gray-700 dark:text-gray-500">Select a package</button>
+            </div>
+            <button onclick="payLetterLater()" class="text-xs text-gray-400 underline mt-1">I'll pay later</button>
         </div>
     </div>
 </div>

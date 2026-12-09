@@ -1,0 +1,75 @@
+// functions/lib/letters.js
+//
+// Shared constants + helpers for the "pay-per-letter" flow: a user with 0 CT
+// can still generate up to MAX_UNPAID_LETTERS application letters for free
+// (see generate-letter.js/generate-letter-background.js), but can't download
+// (or send to the Telegram bot) any of them until it's paid for — either
+// directly (LETTER_PRICE_BIRR per letter, verified the same way a CT top-up
+// payment is: SMS auto-match via receive-sms.js, or manual admin-verify.js
+// review after a 30-minute "Report" from the user, both reusing
+// process-payment.js's existing pending_payments flow), or indirectly by
+// buying ANY CT package — which settles every outstanding unpaid letter by
+// deducting LETTER_CT_SETTLEMENT CT each from the tokens just credited (see
+// receive-sms.js's verifyPendingPayment / admin-verify.js's verify-one).
+//
+// Each such letter lives in its own `letters` collection document:
+//   { _id, userId, jobId, status: 'unpaid'|'paid'|'downloaded',
+//     createdAt, paidAt, pendingPaymentId }
+// Only letters generated under the 0-CT bypass ever get one of these — a
+// normal, CT-billed letter generation has nothing to track here at all and
+// is downloadable immediately, exactly as before this feature existed.
+
+const MAX_UNPAID_LETTERS   = 3;
+const LETTER_PRICE_BIRR    = 5;
+// Flat CT amount deducted per unpaid letter when the user clears their case
+// by buying a CT package instead of paying per-letter. Not derived from any
+// one pack's own birr-per-CT rate (those rates differ pack to pack — see
+// lib/packs.js) — a fixed, simple number close to the cheapest pack's rate
+// (250,000 CT / 99 birr ≈ 2,525 CT per birr × 5 birr ≈ 12,626, rounded down).
+const LETTER_CT_SETTLEMENT = 12500;
+
+async function countUnpaidLetters(db, userId) {
+  return db.collection('letters').countDocuments({ userId, status: 'unpaid' });
+}
+
+// Case badge counts: red = unpaid (needs payment), blue = paid but not yet
+// downloaded (payment cleared, just waiting for the user to come get it).
+async function getCaseCounts(db, userId) {
+  const col = db.collection('letters');
+  const [unpaid, paid] = await Promise.all([
+    col.countDocuments({ userId, status: 'unpaid' }),
+    col.countDocuments({ userId, status: 'paid' })
+  ]);
+  return { unpaid, paid };
+}
+
+// Called whenever a CT package purchase is verified (auto SMS-match or
+// manual admin verify) — BEFORE crediting the pack's tokens to the user.
+// Marks every currently-unpaid letter as paid and returns how much CT that
+// consumes, so the caller can credit (pack.tokens - ctDeducted), floored at
+// 0, and tell the user why their credited amount was reduced.
+async function settleUnpaidLettersViaTokens(db, userId) {
+  const col = db.collection('letters');
+  const unpaid = await col.find({ userId, status: 'unpaid' }).toArray();
+  if (!unpaid.length) return { count: 0, ctDeducted: 0 };
+  await col.updateMany(
+    { _id: { $in: unpaid.map(l => l._id) } },
+    { $set: { status: 'paid', paidAt: new Date(), paidVia: 'token_settlement' } }
+  );
+  return { count: unpaid.length, ctDeducted: unpaid.length * LETTER_CT_SETTLEMENT };
+}
+
+// Called when a direct single-letter (LETTER_PRICE_BIRR) payment is verified.
+async function markLetterPaid(db, letterId, pendingPaymentId) {
+  const col = db.collection('letters');
+  const result = await col.updateOne(
+    { _id: letterId, status: 'unpaid' },
+    { $set: { status: 'paid', paidAt: new Date(), paidVia: 'single_payment', pendingPaymentId: pendingPaymentId || null } }
+  );
+  return result.modifiedCount > 0;
+}
+
+module.exports = {
+  MAX_UNPAID_LETTERS, LETTER_PRICE_BIRR, LETTER_CT_SETTLEMENT,
+  countUnpaidLetters, getCaseCounts, settleUnpaidLettersViaTokens, markLetterPaid
+};

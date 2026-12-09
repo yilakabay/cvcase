@@ -37,6 +37,7 @@
 const https = require('https');
 const http  = require('http');
 const { runBilledChat, getDb, authenticate, creditTokens, errorResponse, classifyError } = require('./lib/ai-billing');
+const crypto = require('crypto');
 
 function fetchUrl(url) {
   return new Promise((resolve, reject) => {
@@ -104,7 +105,7 @@ async function setJob(db, jobId, patch) {
 exports.handler = async (event) => {
   let body;
   try { body = JSON.parse(event.body); } catch { return { statusCode: 400, body: '' }; }
-  const { jobId, userId, sessionToken, fullName, phone, email, address, appDate, cvText, jdText, jdUrl, targetPosition, extraPrompt } = body;
+  const { jobId, userId, sessionToken, fullName, phone, email, address, appDate, cvText, jdText, jdUrl, targetPosition, extraPrompt, freeBypass } = body;
 
   // Generous outer bound only — NOT a race against any external cutoff.
   // Background functions get up to 15 minutes; 9 minutes leaves real margin
@@ -241,6 +242,12 @@ exports.handler = async (event) => {
       userId, sessionToken,
       feature: 'LETTER_GENERATION',
       preAuth: { db, user },
+      // See lib/letters.js: a 0-CT user generating one of their
+      // MAX_UNPAID_LETTERS free-until-paid letters pays nothing in CT at
+      // generation time at all — the flat LETTER_PRICE_BIRR (or the CT
+      // settlement on a package purchase) is what recovers this cost later,
+      // not a token deduction here.
+      free: freeBypass,
       messages,
       maxTokens: LETTER_MAX_TOKENS,
       temperature: 1.0,
@@ -270,6 +277,7 @@ exports.handler = async (event) => {
         userId, sessionToken,
         feature: 'LETTER_GENERATION',
         preAuth: { db, user },
+        free: freeBypass,
         messages,
         maxTokens: LETTER_MAX_TOKENS,
         temperature: 1.0,
@@ -289,6 +297,7 @@ exports.handler = async (event) => {
         userId, sessionToken,
         feature: 'LETTER_GENERATION',
         preAuth: { db, user },
+        free: freeBypass,
         messages: messages.slice(0, 2),
         maxTokens: LETTER_MAX_TOKENS,
         temperature: 1.0,
@@ -327,7 +336,30 @@ exports.handler = async (event) => {
     letterText = letterText.replace(/\n+(?=Subject:)/, '\n\n');
 
     console.log(`Letter generated for ${userId} via background job ${jobId}: ${totalTokensUsed} CT charged`);
-    await setJob(db, jobId, { status: 'done', letterText, tokensUsed: totalTokensUsed, tokenBalance });
+    // Only a freeBypass generation (0-CT user, under MAX_UNPAID_LETTERS —
+    // see generate-letter.js) ever gets a `letters` doc at all: a normal,
+    // CT-billed letter is downloadable immediately and has nothing to track.
+    // Created here (on success) rather than up front in generate-letter.js,
+    // so a generation that errors out never consumes one of the user's
+    // MAX_UNPAID_LETTERS slots for nothing.
+    let letterId = null;
+    if (freeBypass) {
+      letterId = crypto.randomUUID();
+      try {
+        await db.collection('letters').insertOne({
+          _id: letterId,
+          userId,
+          jobId,
+          status: 'unpaid',
+          createdAt: new Date()
+        });
+      } catch (e) {
+        console.error('generate-letter-background: failed to record unpaid letter:', e.message);
+        letterId = null; // don't claim a letterId the client can't actually look up
+      }
+    }
+
+    await setJob(db, jobId, { status: 'done', letterText, tokensUsed: totalTokensUsed, tokenBalance, letterId });
     return { statusCode: 200, body: '' };
 
   } catch (error) {

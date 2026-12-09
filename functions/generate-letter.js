@@ -32,6 +32,7 @@
 
 const crypto = require('crypto');
 const { getDb, authenticate, assertCanStart, errorResponse } = require('./lib/ai-billing');
+const { MAX_UNPAID_LETTERS, countUnpaidLetters } = require('./lib/letters');
 
 exports.handler = async (event, context) => {
   context.callbackWaitsForEmptyEventLoop = false;
@@ -69,16 +70,42 @@ exports.handler = async (event, context) => {
     const db = await getDb();
     const user = await authenticate(db, userId, sessionToken);
 
-    // Same "can't pay anything" gate runBilledChat would apply anyway —
-    // checked here too so a user with 0 CT gets an immediate, synchronous
-    // 402 instead of a job that will just error out a few seconds later.
-    assertCanStart(user);
+    // A user with 0 CT can still generate up to MAX_UNPAID_LETTERS letters
+    // for free — they just can't download (or send to the Telegram bot) any
+    // of them until paid for (see lib/letters.js's header comment for the
+    // whole flow). Only reached for a genuinely 0-balance user: anyone with
+    // ANY positive balance goes through the normal assertCanStart/billed
+    // path below exactly as before this feature existed.
+    const balance = Math.max(0, Number(user.tokens) || 0);
+    let freeBypass = false;
+    if (balance <= 0) {
+      const unpaidCount = await countUnpaidLetters(db, userId);
+      if (unpaidCount >= MAX_UNPAID_LETTERS) {
+        return {
+          statusCode: 402,
+          body: JSON.stringify({
+            error: `You have ${unpaidCount} unpaid letter(s) waiting in your case. Please pay for one (or top up) before generating another.`,
+            code: 'LETTER_CASE_FULL',
+            unpaidCount
+          })
+        };
+      }
+      freeBypass = true;
+    } else {
+      // Same "can't pay anything" gate runBilledChat would apply anyway —
+      // checked here too so a user with 0 CT gets an immediate, synchronous
+      // 402 instead of a job that will just error out a few seconds later.
+      // (Never actually throws in this branch since balance > 0, but kept
+      // for symmetry/clarity with every other AI-billed function.)
+      assertCanStart(user);
+    }
 
     const jobId = crypto.randomUUID();
     await db.collection('letter_jobs').insertOne({
       _id: jobId,
       userId,
       status: 'pending',
+      freeBypass,
       createdAt: new Date(),
       updatedAt: new Date()
     });
@@ -99,7 +126,7 @@ exports.handler = async (event, context) => {
       await fetch(triggerUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ jobId, userId, sessionToken, fullName, phone, email, address, appDate, cvText, jdText, jdUrl, targetPosition, extraPrompt }),
+        body: JSON.stringify({ jobId, userId, sessionToken, fullName, phone, email, address, appDate, cvText, jdText, jdUrl, targetPosition, extraPrompt, freeBypass }),
         signal: controller.signal
       });
     } finally {

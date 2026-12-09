@@ -36,7 +36,8 @@ const { checkSession } = require('./lib/session');
 const uri    = process.env.MONGODB_URI;
 const client = new MongoClient(uri, { maxPoolSize: 10, minPoolSize: 1, maxIdleTimeMS: 30000 });
 
-const { resolvePack, formatCT } = require('./lib/packs');
+const { resolvePack, formatCT, BANK_FEE_TOLERANCE_ETB, FEE_TOLERANT_METHODS } = require('./lib/packs');
+const { LETTER_PRICE_BIRR } = require('./lib/letters');
 const { tryMatchExistingSms } = require('./receive-sms');
 
 async function writeNotification(db, userId, notification) {
@@ -61,7 +62,16 @@ exports.handler = async (event, context) => {
   try { body = JSON.parse(event.body); }
   catch { return { statusCode: 400, body: JSON.stringify({ error: 'Invalid JSON' }) }; }
 
-  const { userId, sessionToken, amount, senderName, chosenPlan, transactionId, paymentMethod, checkOnly } = body;
+  const { userId, sessionToken, amount, senderName, chosenPlan, transactionId, paymentMethod, checkOnly, purpose, letterId } = body;
+  // Every payment through this endpoint is either a CT top-up ('topup',
+  // the default — unchanged from before this field existed) or a single
+  // letter's LETTER_PRICE_BIRR payment ('letter_single', paired with a
+  // letterId — see lib/letters.js). Kept as the SAME pending_payments
+  // collection and the SAME SMS-auto-match / admin-review path as top-ups,
+  // just branched where the two genuinely differ (what's being verified
+  // against, and what happens once it is) — see receive-sms.js's
+  // verifyPendingPayment and admin-verify.js's verify-one.
+  const isLetterPayment = purpose === 'letter_single';
 
   if (!userId) {
     return { statusCode: 400, body: JSON.stringify({ error: 'userId is required.' }) };
@@ -81,7 +91,15 @@ exports.handler = async (event, context) => {
 
     // ── checkOnly mode — used by the app to decide whether to show the Report button ──
     if (checkOnly) {
-      const pending = await pendingCol.findOne({ userId, status: 'pending' });
+      // Scoped so a pending letter payment and a pending top-up never get
+      // confused for one another: the existing top-up polling UI (no
+      // letterId) only ever wants to hear about its own 'topup' pending,
+      // and the per-letter case/report UI (letterId present) only wants
+      // that one specific letter's pending payment.
+      const query = isLetterPayment && letterId
+        ? { userId, status: 'pending', purpose: 'letter_single', letterId }
+        : { userId, status: 'pending', purpose: { $ne: 'letter_single' } };
+      const pending = await pendingCol.findOne(query);
       if (!pending) {
         return { statusCode: 200, body: JSON.stringify({ hasPending: false }) };
       }
@@ -95,6 +113,8 @@ exports.handler = async (event, context) => {
           amount:          pending.claimedAmount,
           senderName:      pending.claimedSenderName,
           chosenPlan:      pending.chosenPlan,
+          purpose:         pending.purpose || 'topup',
+          letterId:        pending.letterId || null,
           submittedAt:     pending.submittedAt,
           reported:        !!pending.reported,
           canReport:       ageMs >= THIRTY_MIN_MS && !pending.reported,
@@ -120,19 +140,58 @@ exports.handler = async (event, context) => {
     if (!trimmedSenderName && !trimmedTransactionId) {
       return { statusCode: 400, body: JSON.stringify({ error: 'Sender name or a transaction number is required.' }) };
     }
-    const chosenPack = resolvePack(chosenPlan);
-    if (!chosenPack) {
-      return { statusCode: 400, body: JSON.stringify({ error: 'Please choose a CT pack before paying.' }) };
+    // ── Single-letter payment: a different "product" than a CT pack ──────────
+    // Same amount/duplicate/SMS-match machinery as a pack purchase, just
+    // priced at a flat LETTER_PRICE_BIRR instead of resolvePack(), and
+    // settling one `letters` doc instead of crediting tokens.
+    let chosenPack = null;
+    let letterDoc  = null;
+    if (isLetterPayment) {
+      if (!letterId) {
+        return { statusCode: 400, body: JSON.stringify({ error: 'Missing letterId for a single-letter payment.' }) };
+      }
+      letterDoc = await db.collection('letters').findOne({ _id: letterId, userId });
+      if (!letterDoc) {
+        return { statusCode: 404, body: JSON.stringify({ error: 'Letter not found.' }) };
+      }
+      if (letterDoc.status !== 'unpaid') {
+        return { statusCode: 400, body: JSON.stringify({ error: 'This letter is already paid for.' }) };
+      }
+      // Fee-tolerant methods (Telebirr/CBE) can shave a bit off what actually
+      // lands in the account — same BANK_FEE_TOLERANCE_ETB margin a pack
+      // purchase gets, just applied to the flat 5-birr letter price instead
+      // of a pack price.
+      const feeTolerance = FEE_TOLERANT_METHODS.includes(paymentMethod) ? BANK_FEE_TOLERANCE_ETB : 0;
+      if (parsedAmount < LETTER_PRICE_BIRR - feeTolerance) {
+        return {
+          statusCode: 400,
+          body: JSON.stringify({ error: `A letter download costs ${LETTER_PRICE_BIRR} birr. The amount entered is too low.` })
+        };
+      }
+    } else {
+      chosenPack = resolvePack(chosenPlan);
+      if (!chosenPack) {
+        return { statusCode: 400, body: JSON.stringify({ error: 'Please choose a CT pack before paying.' }) };
+      }
     }
 
     const verifiedCol = db.collection('payments');
 
-    // Block if this user already has a pending payment
-    const userHasPending = await pendingCol.findOne({ userId, status: 'pending' });
+    // Block if this user already has a pending payment of the SAME purpose.
+    // A pending letter payment and a pending CT top-up are tracked
+    // independently, so having one never blocks submitting the other.
+    const pendingQuery = isLetterPayment
+      ? { userId, status: 'pending', purpose: 'letter_single', letterId }
+      : { userId, status: 'pending', purpose: { $ne: 'letter_single' } };
+    const userHasPending = await pendingCol.findOne(pendingQuery);
     if (userHasPending) {
       return {
         statusCode: 400,
-        body: JSON.stringify({ error: 'You already have a pending payment awaiting verification. Please wait until it is reviewed.' })
+        body: JSON.stringify({
+          error: isLetterPayment
+            ? 'You already have a pending payment for this letter awaiting verification. Please wait until it is reviewed.'
+            : 'You already have a pending payment awaiting verification. Please wait until it is reviewed.'
+        })
       };
     }
 
@@ -157,7 +216,9 @@ exports.handler = async (event, context) => {
       submittedAt:       new Date(),
       claimedAmount:     parsedAmount,
       claimedSenderName: trimmedSenderName,
-      chosenPlan:        chosenPack.id,
+      purpose:           isLetterPayment ? 'letter_single' : 'topup',
+      letterId:          isLetterPayment ? letterId : null,
+      chosenPlan:        isLetterPayment ? null : chosenPack.id,
       // Optional — present only when the screenshot happened to show one.
       // Used solely to block resubmission of this exact payment; never used
       // for matching against the SMS.
@@ -183,7 +244,9 @@ exports.handler = async (event, context) => {
         userId,
         claimedAmount:     parsedAmount,
         claimedSenderName: trimmedSenderName,
-        chosenPlan:        chosenPack.id,
+        purpose:           isLetterPayment ? 'letter_single' : 'topup',
+        letterId:          isLetterPayment ? letterId : null,
+        chosenPlan:        isLetterPayment ? null : chosenPack.id,
         paymentMethod:     paymentMethod || 'unknown',
         transactionId:     trimmedTransactionId,
         submittedAt:       new Date()
@@ -194,25 +257,28 @@ exports.handler = async (event, context) => {
 
     // Only send the generic "received, awaiting verification" notification
     // when it WASN'T just auto-verified above — verifyPendingPayment() (via
-    // tryMatchExistingSms) already sends its own "plan_activated" notification,
+    // tryMatchExistingSms) already sends its own completion notification,
     // and the pending_payments row it matched no longer exists to reference.
     if (matchResult.status !== 'verified') {
-      await writeNotification(db, userId, {
-        type:       'payment_received',
-        pendingId:  insertResult.insertedId.toString(),
-        amount:     parsedAmount,
-        chosenPlan: chosenPack.id
-      });
+      await writeNotification(db, userId, isLetterPayment
+        ? { type: 'letter_payment_received', pendingId: insertResult.insertedId.toString(), amount: parsedAmount, letterId }
+        : { type: 'payment_received', pendingId: insertResult.insertedId.toString(), amount: parsedAmount, chosenPlan: chosenPack.id }
+      );
     }
 
-    console.log(`Payment pending: user=${userId}, amount=${parsedAmount}, sender=${trimmedSenderName}, chosenPack=${chosenPack.id} (${formatCT(chosenPack.tokens)}), smsMatch=${matchResult.status}`);
+    console.log(isLetterPayment
+      ? `Letter payment pending: user=${userId}, amount=${parsedAmount}, sender=${trimmedSenderName}, letterId=${letterId}, smsMatch=${matchResult.status}`
+      : `Payment pending: user=${userId}, amount=${parsedAmount}, sender=${trimmedSenderName}, chosenPack=${chosenPack.id} (${formatCT(chosenPack.tokens)}), smsMatch=${matchResult.status}`
+    );
 
     return {
       statusCode: 200,
       body: JSON.stringify({
         success:    true,
         pending:    true,
-        message:    'We received your payment. Our system will review it and add your CT within a few minutes.',
+        message:    isLetterPayment
+          ? 'We received your payment. We review it soon — check the case icon, your letter will become downloadable once verified.'
+          : 'We received your payment. Our system will review it and add your CT within a few minutes.',
         pendingId:  insertResult.insertedId.toString()
       })
     };

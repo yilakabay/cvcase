@@ -118,7 +118,7 @@ exports.handler = async (event, context) => {
       await db.collection('user_profiles').deleteOne({ userId: phoneNumber });
     }
 
-    // Welcome gift: 100,000 CT, once per real-world person — gated on both
+    // Welcome gift: 50,000 CT, once per real-world person — gated on both
     // this phone number and (if already linked) a tgUserId, so a deleted-
     // and-recreated account using the same phone or Telegram identity can't
     // collect it twice. See lib/signup-bonus.js for the full rationale.
@@ -130,7 +130,7 @@ exports.handler = async (event, context) => {
       tgUserId:       tgRecord?.tgUserId || null,
       sessionToken,
       balance:        0,            // legacy ETB field — unused
-      tokens:         bonusAmount,  // CT balance — 100,000 welcome gift, or 0 if this identity already claimed it before
+      tokens:         bonusAmount,  // CT balance — 50,000 welcome gift, or 0 if this identity already claimed it before
       tokensMigrated: true,
       notifications,
       createdAt:      new Date(),

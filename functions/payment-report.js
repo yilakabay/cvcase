@@ -26,7 +26,8 @@
 // a transaction ID.
 
 const { MongoClient, ObjectId } = require('mongodb');
-const { computeVerifyOutcome, creditTokens, resolvePack } = require('./lib/packs');
+const { computeVerifyOutcome, creditTokens, resolvePack, BANK_FEE_TOLERANCE_ETB, FEE_TOLERANT_METHODS } = require('./lib/packs');
+const { LETTER_PRICE_BIRR, markLetterPaid, settleUnpaidLettersViaTokens } = require('./lib/letters');
 const { checkSession } = require('./lib/session');
 const crypto = require('crypto');
 
@@ -104,8 +105,10 @@ exports.handler = async (event, context) => {
         userId:      p.userId,
         amount:      p.claimedAmount,
         senderName:  p.claimedSenderName,
-        chosenPlan:  (resolvePack(p.chosenPlan) || {}).id || p.chosenPlan,
-        packLabel:   (resolvePack(p.chosenPlan) || {}).label || String(p.chosenPlan || ''),
+        purpose:     p.purpose || 'topup',
+        letterId:    p.letterId || null,
+        chosenPlan:  p.purpose === 'letter_single' ? null : ((resolvePack(p.chosenPlan) || {}).id || p.chosenPlan),
+        packLabel:   p.purpose === 'letter_single' ? 'Single letter download' : ((resolvePack(p.chosenPlan) || {}).label || String(p.chosenPlan || '')),
         reportedAt:  p.reportedAt,
         submittedAt: p.submittedAt,
         tierLabel:   tierLabelForAge(p.reportedAt)
@@ -131,6 +134,24 @@ exports.handler = async (event, context) => {
         return { statusCode: 404, body: JSON.stringify({ error: 'Reported payment not found. It may already have been resolved.' }) };
       }
 
+      if (decision === 'verify' && pending.purpose === 'letter_single') {
+        const feeTolerance = FEE_TOLERANT_METHODS.includes(pending.paymentMethod) ? BANK_FEE_TOLERANCE_ETB : 0;
+        if (pending.claimedAmount < LETTER_PRICE_BIRR - feeTolerance) {
+          return { statusCode: 400, body: JSON.stringify({ error: `This amount does not cover the ${LETTER_PRICE_BIRR} birr letter price. Reject it instead.` }) };
+        }
+        const marked = await markLetterPaid(db, pending.letterId, pending._id.toString());
+        await pendingCol.deleteOne({ _id: pending._id });
+        if (marked) {
+          await writeNotification(usersCol, pending.userId, {
+            type: 'letter_payment_verified',
+            letterId: pending.letterId,
+            amount: pending.claimedAmount,
+            resolvedBy: 'admin_report'
+          });
+        }
+        return { statusCode: 200, body: JSON.stringify({ success: true, userId: pending.userId, amount: pending.claimedAmount, letterId: pending.letterId }) };
+      }
+
       if (decision === 'verify') {
         const outcome = computeVerifyOutcome(pending.chosenPlan, pending.claimedAmount, pending.paymentMethod);
         if (!outcome.canVerify) {
@@ -139,6 +160,17 @@ exports.handler = async (event, context) => {
 
         const pack = outcome.pack;
         await creditTokens(usersCol, pending.userId, pack.tokens);
+
+        const settlement = await settleUnpaidLettersViaTokens(db, pending.userId);
+        if (settlement.count > 0) {
+          await usersCol.updateOne({ phoneNumber: pending.userId }, { $inc: { tokens: -settlement.ctDeducted } });
+          await writeNotification(usersCol, pending.userId, {
+            type: 'letters_settled_via_tokens',
+            letterCount: settlement.count,
+            ctDeducted: settlement.ctDeducted,
+            resolvedBy: 'admin_report'
+          });
+        }
 
         const insertResult = await verifiedCol.insertOne({
           userId: pending.userId, amount: pending.claimedAmount, senderName: pending.claimedSenderName,
@@ -189,9 +221,10 @@ exports.handler = async (event, context) => {
         await pendingCol.deleteOne({ _id: pending._id });
 
         await writeNotification(usersCol, pending.userId, {
-          type: 'payment_rejected',
+          type: pending.purpose === 'letter_single' ? 'letter_payment_rejected' : 'payment_rejected',
           amount: pending.claimedAmount,
           chosenPlan: pending.chosenPlan,
+          letterId: pending.letterId || null,
           reason: trimmedReason,
           refundEligible: false,
           refundAmount: 0,

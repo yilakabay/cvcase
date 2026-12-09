@@ -42,7 +42,11 @@ exports.handler = async (event, context) => {
     }
 
     if (job.status === 'done') {
-      return { statusCode: 200, body: JSON.stringify({ status: 'done', letterText: job.letterText, tokensUsed: job.tokensUsed, tokenBalance: job.tokenBalance }) };
+      // letterId is only ever present for a freeBypass (0-CT) generation —
+      // see generate-letter-background.js. Its presence IS the "unpaid,
+      // can't download yet" signal the client checks before letting
+      // downloadLetterAsPdf()/mergeLetterTextWithCv() proceed.
+      return { statusCode: 200, body: JSON.stringify({ status: 'done', letterText: job.letterText, tokensUsed: job.tokensUsed, tokenBalance: job.tokenBalance, letterId: job.letterId || null }) };
     }
     if (job.status === 'error') {
       return { statusCode: 200, body: JSON.stringify({ status: 'error', error: job.error || 'We are unable to generate your letter right now. Please try again in a moment.' }) };

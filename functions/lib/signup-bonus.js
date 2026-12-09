@@ -1,6 +1,6 @@
 // functions/lib/signup-bonus.js
 //
-// The one-time 100,000 CT welcome gift every brand-new CVcase account
+// The one-time 50,000 CT welcome gift every brand-new CVcase account
 // receives on signup (Telegram Mini App onboarding via telegram-auth.js, or
 // web OTP signup via verify-otp.js) — plus the anti-abuse gate that stops
 // someone from deleting their account and registering again to collect it
@@ -29,7 +29,7 @@
 
 const crypto = require('crypto');
 
-const SIGNUP_BONUS_CT = 100000;
+const SIGNUP_BONUS_CT = 50000;
 
 let indexesEnsured = false;
 async function ensureBonusClaimIndexes(db) {

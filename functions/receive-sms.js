@@ -41,7 +41,8 @@
 // clean, was stamped 'unreadable' and nothing ever auto-verified. Fixed by
 // calling the real callAI() with the DeepSeek Flash model directly.
 const { callAI, parseJsonLoose, MODEL_IDS, logOperationalUsage } = require('./lib/ai-billing');
-const { computeVerifyOutcome, creditTokens } = require('./lib/packs');
+const { computeVerifyOutcome, creditTokens, BANK_FEE_TOLERANCE_ETB, FEE_TOLERANT_METHODS } = require('./lib/packs');
+const { LETTER_PRICE_BIRR, markLetterPaid, settleUnpaidLettersViaTokens } = require('./lib/letters');
 const { MongoClient } = require('mongodb');
 const crypto = require('crypto');
 
@@ -225,11 +226,50 @@ async function verifyPendingPayment(db, pending) {
     const pendingCol        = db.collection('pending_payments');
     const pendingRevenueCol = db.collection('pending_revenue');
 
+    // ── Single-letter payment: a completely different settlement than a CT
+    // top-up — no tokens, no pack, just unlocks the one letter this payment
+    // was for. Branches out before any of the pack/token logic below.
+    if (pending.purpose === 'letter_single') {
+        if (pending.claimedAmount < LETTER_PRICE_BIRR - (FEE_TOLERANT_METHODS.includes(pending.paymentMethod) ? BANK_FEE_TOLERANCE_ETB : 0)) {
+            return { status: 'insufficient' };
+        }
+        const marked = await markLetterPaid(db, pending.letterId, pending._id.toString());
+        if (!marked) {
+            // Letter no longer unpaid (already settled another way, e.g. a
+            // package purchase cleared it first) — drop this pending row
+            // rather than leaving it stuck, nothing left to verify.
+            await pendingCol.deleteOne({ _id: pending._id });
+            return { status: 'already_settled' };
+        }
+        await pendingCol.deleteOne({ _id: pending._id });
+        await writeNotification(usersCol, pending.userId, {
+            type:          'letter_payment_verified',
+            letterId:      pending.letterId,
+            amount:        pending.claimedAmount,
+            resolvedBy:    'system_auto'
+        });
+        return { status: 'verified', userId: pending.userId, amount: pending.claimedAmount, letterId: pending.letterId };
+    }
+
     const outcome = computeVerifyOutcome(pending.chosenPlan, pending.claimedAmount, pending.paymentMethod);
     if (!outcome.canVerify) return { status: 'insufficient' };
 
     const pack = outcome.pack;
     await creditTokens(usersCol, pending.userId, pack.tokens);
+
+    // A top-up also clears any letters generated during a 0-CT bypass that
+    // are still unpaid — settled out of the tokens just credited, not paid
+    // separately, since the user is now topping up anyway.
+    const settlement = await settleUnpaidLettersViaTokens(db, pending.userId);
+    if (settlement.count > 0) {
+        await usersCol.updateOne({ phoneNumber: pending.userId }, { $inc: { tokens: -settlement.ctDeducted } });
+        await writeNotification(usersCol, pending.userId, {
+            type:        'letters_settled_via_tokens',
+            letterCount: settlement.count,
+            ctDeducted:  settlement.ctDeducted,
+            resolvedBy:  'system_auto'
+        });
+    }
 
     const insertResult = await verifiedCol.insertOne({
         userId:        pending.userId,

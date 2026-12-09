@@ -50,7 +50,8 @@
 // touch pending_revenue at all — there's no refund/tip path for those.
 
 const { MongoClient, ObjectId } = require('mongodb');
-const { computeVerifyOutcome, creditTokens, MIN_PACK_PRICE, resolvePack } = require('./lib/packs');
+const { computeVerifyOutcome, creditTokens, MIN_PACK_PRICE, resolvePack, BANK_FEE_TOLERANCE_ETB, FEE_TOLERANT_METHODS } = require('./lib/packs');
+const { LETTER_PRICE_BIRR, markLetterPaid, settleUnpaidLettersViaTokens } = require('./lib/letters');
 const crypto = require('crypto');
 
 const uri    = process.env.MONGODB_URI;
@@ -132,6 +133,28 @@ exports.handler = async (event, context) => {
         .limit(100)
         .toArray();
       const pending = pendingDocs.map(p => {
+        if (p.purpose === 'letter_single') {
+          const feeTolerance = FEE_TOLERANT_METHODS.includes(p.paymentMethod) ? BANK_FEE_TOLERANCE_ETB : 0;
+          const canVerify = p.claimedAmount >= LETTER_PRICE_BIRR - feeTolerance;
+          return {
+            pendingId:            p._id.toString(),
+            userId:                p.userId,
+            amount:                p.claimedAmount,
+            senderName:            p.claimedSenderName,
+            purpose:               'letter_single',
+            letterId:              p.letterId,
+            chosenPlan:            null,
+            packLabel:             'Single letter download',
+            packPrice:             LETTER_PRICE_BIRR,
+            transactionId:         p.transactionId || null,
+            paymentMethod:         p.paymentMethod,
+            reported:              p.reported,
+            submittedAt:           p.submittedAt,
+            canVerify,
+            isUniversallyInsufficient: canVerify === false,
+            amountIssueApplicable: !canVerify
+          };
+        }
         const outcome = computeVerifyOutcome(p.chosenPlan, p.claimedAmount, p.paymentMethod);
         const pk = resolvePack(p.chosenPlan);
         return {
@@ -139,6 +162,7 @@ exports.handler = async (event, context) => {
           userId:                p.userId,
           amount:                p.claimedAmount,
           senderName:            p.claimedSenderName,
+          purpose:               p.purpose || 'topup',
           chosenPlan:            pk ? pk.id : p.chosenPlan,
           packLabel:             pk ? pk.label : String(p.chosenPlan || ''),
           packPrice:             pk ? pk.price : null,
@@ -165,6 +189,28 @@ exports.handler = async (event, context) => {
       catch { return { statusCode: 400, body: JSON.stringify({ error: 'Invalid pendingId' }) }; }
       if (!pending) return { statusCode: 404, body: JSON.stringify({ error: 'Pending payment not found. It may already have been resolved.' }) };
 
+      // ── Single-letter payment: branch out entirely — no pack, no tokens,
+      // just unlocks the one letter this payment was submitted for. ─────────
+      if (pending.purpose === 'letter_single') {
+        const feeTolerance = FEE_TOLERANT_METHODS.includes(pending.paymentMethod) ? BANK_FEE_TOLERANCE_ETB : 0;
+        if (pending.claimedAmount < LETTER_PRICE_BIRR - feeTolerance) {
+          return { statusCode: 400, body: JSON.stringify({ error: `This amount does not cover the ${LETTER_PRICE_BIRR} birr letter price. Reject it instead.` }) };
+        }
+        const marked = await markLetterPaid(db, pending.letterId, pending._id.toString());
+        await pendingCol.deleteOne({ _id: pending._id });
+        if (!marked) {
+          return { statusCode: 200, body: JSON.stringify({ success: true, userId: pending.userId, amount: pending.claimedAmount, note: 'Letter was already settled another way; pending payment cleared.' }) };
+        }
+        await writeNotification(usersCol, pending.userId, {
+          id: crypto.randomUUID(),
+          type: 'letter_payment_verified',
+          letterId: pending.letterId,
+          amount: pending.claimedAmount,
+          resolvedBy: 'admin_manual'
+        });
+        return { statusCode: 200, body: JSON.stringify({ success: true, userId: pending.userId, amount: pending.claimedAmount, letterId: pending.letterId }) };
+      }
+
       const outcome = computeVerifyOutcome(pending.chosenPlan, pending.claimedAmount, pending.paymentMethod);
       if (!outcome.canVerify) {
         return { statusCode: 400, body: JSON.stringify({ error: `This amount does not cover the pack the user chose. Reject it instead.` }) };
@@ -172,6 +218,21 @@ exports.handler = async (event, context) => {
 
       const pack = outcome.pack;
       await creditTokens(usersCol, pending.userId, pack.tokens);
+
+      // Same settlement as the automatic SMS-match path: a manually-verified
+      // top-up also clears any still-unpaid bypass letters, deducted from
+      // the tokens just credited.
+      const settlement = await settleUnpaidLettersViaTokens(db, pending.userId);
+      if (settlement.count > 0) {
+        await usersCol.updateOne({ phoneNumber: pending.userId }, { $inc: { tokens: -settlement.ctDeducted } });
+        await writeNotification(usersCol, pending.userId, {
+          id: crypto.randomUUID(),
+          type: 'letters_settled_via_tokens',
+          letterCount: settlement.count,
+          ctDeducted: settlement.ctDeducted,
+          resolvedBy: 'admin_manual'
+        });
+      }
 
       // Revenue-relevant: only tierPrice is ever "earned" immediately.
       // The insert below still stores the FULL amount on the payments doc
@@ -234,15 +295,21 @@ exports.handler = async (event, context) => {
       catch { return { statusCode: 400, body: JSON.stringify({ error: 'Invalid pendingId' }) }; }
       if (!pending) return { statusCode: 404, body: JSON.stringify({ error: 'Pending payment not found' }) };
 
-      const amountIssueApplicable = !computeVerifyOutcome(pending.chosenPlan, pending.claimedAmount).canVerify;
+      const amountIssueApplicable = pending.purpose === 'letter_single'
+        ? pending.claimedAmount < LETTER_PRICE_BIRR - (FEE_TOLERANT_METHODS.includes(pending.paymentMethod) ? BANK_FEE_TOLERANCE_ETB : 0)
+        : !computeVerifyOutcome(pending.chosenPlan, pending.claimedAmount).canVerify;
 
       let finalReason, refundEligible, refundAmount;
       if (amountIssueApplicable && amountIssue === true) {
-        const pk = resolvePack(pending.chosenPlan);
-        if (pending.claimedAmount < MIN_PACK_PRICE) {
-          finalReason = `Your payment of ${pending.claimedAmount} ETB is below the minimum amount required to buy CT (${MIN_PACK_PRICE} ETB).`;
+        if (pending.purpose === 'letter_single') {
+          finalReason = `Your payment of ${pending.claimedAmount} ETB is not enough to cover the ${LETTER_PRICE_BIRR} birr letter download price.`;
         } else {
-          finalReason = `Your payment of ${pending.claimedAmount} ETB is not enough to buy the ${pk ? pk.label : 'CT'} pack you selected${pk ? ` (${pk.price} ETB)` : ''}.`;
+          const pk = resolvePack(pending.chosenPlan);
+          if (pending.claimedAmount < MIN_PACK_PRICE) {
+            finalReason = `Your payment of ${pending.claimedAmount} ETB is below the minimum amount required to buy CT (${MIN_PACK_PRICE} ETB).`;
+          } else {
+            finalReason = `Your payment of ${pending.claimedAmount} ETB is not enough to buy the ${pk ? pk.label : 'CT'} pack you selected${pk ? ` (${pk.price} ETB)` : ''}.`;
+          }
         }
         refundEligible   = true;
         refundAmount     = pending.claimedAmount;
@@ -277,9 +344,10 @@ exports.handler = async (event, context) => {
 
       await writeNotification(usersCol, pending.userId, {
         id: notifId,
-        type: 'payment_rejected',
+        type: pending.purpose === 'letter_single' ? 'letter_payment_rejected' : 'payment_rejected',
         amount: pending.claimedAmount,
         chosenPlan: pending.chosenPlan,
+        letterId: pending.letterId || null,
         reason: finalReason,
         refundEligible,
         refundAmount,
