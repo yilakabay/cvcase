@@ -7470,8 +7470,11 @@
             // notification-style count bubbles on top of it come and go,
             // exactly like an unread-message badge.
             if (fab) fab.classList.remove('hidden');
-            if (ub) { if (unpaidCount > 0) { ub.textContent = unpaidCount; ub.classList.remove('hidden'); } else ub.classList.add('hidden'); }
-            if (pb) { if (paidCount > 0) { pb.textContent = paidCount; pb.classList.remove('hidden'); } else pb.classList.add('hidden'); }
+            // Toggle via style.display directly, not a "hidden" class — these
+            // two spans carry inline styles, which always beat a class rule,
+            // so classList alone could never actually hide them.
+            if (ub) { if (unpaidCount > 0) { ub.textContent = unpaidCount; ub.style.display = 'flex'; } else { ub.style.display = 'none'; } }
+            if (pb) { if (paidCount > 0) { pb.textContent = paidCount; pb.style.display = 'flex'; } else { pb.style.display = 'none'; } }
             const modal = document.getElementById('caseModal');
             if (modal && !modal.classList.contains('hidden')) renderCaseModal();
         }
@@ -10143,8 +10146,8 @@ document.addEventListener('DOMContentLoaded', function() {
      payment. Hidden whenever the user has none. ── -->
 <button id="caseFab" onclick="openCaseModal()" style="position:fixed;right:16px;bottom:84px;z-index:9990;width:52px;height:52px;border-radius:999px;background:#111827;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(0,0,0,0.3);border:none;cursor:pointer;">
     <span class="case-fab-face" style="font-size:1.4rem;">💼</span>
-    <span id="caseBadgeUnpaid" class="hidden" style="position:absolute;top:-4px;left:-4px;min-width:20px;height:20px;border-radius:999px;background:#ef4444;color:#fff;font-size:0.65rem;font-weight:800;display:flex;align-items:center;justify-content:center;border:2px solid #fff;"></span>
-    <span id="caseBadgePaid" class="hidden" style="position:absolute;top:-4px;right:-4px;min-width:20px;height:20px;border-radius:999px;background:#3b82f6;color:#fff;font-size:0.65rem;font-weight:800;display:flex;align-items:center;justify-content:center;border:2px solid #fff;"></span>
+    <span id="caseBadgeUnpaid" style="display:none;position:absolute;top:-4px;left:-4px;min-width:20px;height:20px;border-radius:999px;background:#ef4444;color:#fff;font-size:0.65rem;font-weight:800;align-items:center;justify-content:center;border:2px solid #fff;"></span>
+    <span id="caseBadgePaid" style="display:none;position:absolute;top:-4px;right:-4px;min-width:20px;height:20px;border-radius:999px;background:#3b82f6;color:#fff;font-size:0.65rem;font-weight:800;align-items:center;justify-content:center;border:2px solid #fff;"></span>
 </button>
 
 <!-- ── Letter Case modal — lists each saved letter with its pay/report action ── -->
