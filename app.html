@@ -7473,7 +7473,16 @@
                 const data = await res.json();
                 hideLoadingOverlay();
                 if (!res.ok || !data.success) { showMessage('error', friendlyError(data.error, 'Could not load this letter.')); return; }
-                lastGeneratedLetterText = data.letterText || '';
+                if (!data.letterText || !data.letterText.trim()) {
+                    // Guards against ever silently handing back a blank PDF —
+                    // if this saved letter genuinely has no stored text (should
+                    // never happen for a bypass-generated letter, but fails
+                    // loudly instead of quietly if it ever does), say so instead
+                    // of building an empty document.
+                    showMessage('error', 'This letter has no saved content to download. Please use Edit to regenerate it, or contact support.');
+                    return;
+                }
+                lastGeneratedLetterText = data.letterText;
                 lastGeneratedLetterHtml = null;
                 currentLetterId = letterId;
                 currentLetterPaid = true;
