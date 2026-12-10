@@ -12,6 +12,7 @@
 const { MongoClient } = require('mongodb');
 const crypto = require('crypto');
 const { formatCT } = require('./lib/packs');
+const { settleUnpaidLettersViaTokens } = require('./lib/letters');
 
 const uri    = process.env.MONGODB_URI;
 const client = new MongoClient(uri, { maxPoolSize: 10, minPoolSize: 1, maxIdleTimeMS: 30000 });
@@ -63,7 +64,7 @@ exports.handler = async (event, context) => {
       { returnDocument: 'after' }
     );
     const doc = (res && Object.prototype.hasOwnProperty.call(res, 'value')) ? res.value : res;
-    const newBalance = (doc && doc.tokens) || 0;
+    let newBalance = (doc && doc.tokens) || 0;
 
     await db.collection('token_grants').insertOne({ userId, tokens, reason: trimmedReason, balanceAfter: newBalance, createdAt: new Date() });
 
@@ -73,6 +74,23 @@ exports.handler = async (event, context) => {
         plan: 'grant', tokens, packLabel: formatCT(tokens), amount: null,
         isAdminOverride: true, overrideReason: trimmedReason, createdAt: new Date()
       } } });
+
+      // A grant is still CT landing in the user's balance, exactly like a CT
+      // package purchase — so it should unlock any unpaid bypass letters the
+      // same way a purchase does, not leave them stuck asking to pay even
+      // though the user now has plenty of tokens. Mirrors receive-sms.js /
+      // admin-verify.js / payment-report.js's identical settle-then-notify
+      // step after crediting tokens.
+      const settlement = await settleUnpaidLettersViaTokens(db, userId);
+      if (settlement.count > 0) {
+        await usersCol.updateOne({ phoneNumber: userId }, { $inc: { tokens: -settlement.ctDeducted } });
+        newBalance = Math.max(0, newBalance - settlement.ctDeducted);
+        await usersCol.updateOne({ phoneNumber: userId }, { $push: { notifications: {
+          id: crypto.randomUUID(), read: false, type: 'letters_settled_via_tokens',
+          letterCount: settlement.count, ctDeducted: settlement.ctDeducted,
+          resolvedBy: 'admin_grant', createdAt: new Date()
+        } } });
+      }
     }
 
     return { statusCode: 200, body: JSON.stringify({
