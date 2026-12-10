@@ -358,7 +358,11 @@ exports.handler = async (event) => {
           // edits-and-saves this letter from the case (see manage-letters.js's
           // 'update-content' action) — never mutated any other way.
           letterText,
-          templateId: 'default'
+          templateId: 'default',
+          // The name the user typed into the letter form, snapshotted here so
+          // the case can label this letter "{FirstName}_Letter" even after a
+          // fresh page load (nothing is left in memory then to read it from).
+          fullName: fullName || null
         });
       } catch (e) {
         console.error('generate-letter-background: failed to record unpaid letter:', e.message);

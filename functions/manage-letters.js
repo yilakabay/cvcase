@@ -26,7 +26,7 @@
 // gets a `letters` doc and isn't covered by (or gated on) any of this.
 
 const { getDb, authenticate, errorResponse } = require('./lib/ai-billing');
-const { LETTER_PRICE_BIRR, LETTER_CT_SETTLEMENT, MAX_UNPAID_LETTERS, updateLetterContent } = require('./lib/letters');
+const { LETTER_PRICE_BIRR, LETTER_CT_SETTLEMENT, MAX_UNPAID_LETTERS, updateLetterContent, extractCompanyName, firstNameFrom } = require('./lib/letters');
 
 exports.handler = async (event, context) => {
   context.callbackWaitsForEmptyEventLoop = false;
@@ -129,12 +129,17 @@ exports.handler = async (event, context) => {
         letterCtSettlement: LETTER_CT_SETTLEMENT,
         letters: docs.map(d => {
           const pending = pendingByLetterId[d._id];
+          const firstName = firstNameFrom(d.fullName);
           return {
             letterId:    d._id,
             jobId:       d.jobId,
             status:      d.status,
             createdAt:   d.createdAt,
             paidAt:      d.paidAt || null,
+            // "{FirstName}_Letter" per-letter label, falling back to a
+            // generic one for letters generated before this was tracked.
+            letterName:  firstName ? `${firstName}_Letter` : 'My_Letter',
+            companyName: extractCompanyName(d.letterText) || null,
             hasPendingPayment: !!pending,
             pendingId: pending ? pending._id.toString() : null,
             pendingSubmittedAt: pending ? pending.submittedAt : null,

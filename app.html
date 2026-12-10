@@ -7601,11 +7601,13 @@
             fab.classList.remove('hidden');
             const rect = fab.getBoundingClientRect();
             const flyer = document.createElement('div');
-            flyer.textContent = '📄';
-            flyer.style.cssText = 'position:fixed;left:50%;top:38%;transform:translate(-50%,-50%) scale(1.5);font-size:2rem;z-index:10001;transition:left 0.75s cubic-bezier(.4,0,.2,1),top 0.75s cubic-bezier(.4,0,.2,1),transform 0.75s cubic-bezier(.4,0,.2,1),opacity 0.75s ease;pointer-events:none;';
+            flyer.innerHTML = '<svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="#111827" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2.5H6a2 2 0 0 0-2 2v15a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8.5z"/><path d="M14.5 2.5v6h6"/></svg>';
+            flyer.style.cssText = 'position:fixed;left:50%;top:38%;transform:translate(-50%,-50%) scale(1.5);z-index:10001;transition:left 0.75s cubic-bezier(.4,0,.2,1),top 0.75s cubic-bezier(.4,0,.2,1),transform 0.75s cubic-bezier(.4,0,.2,1),opacity 0.75s ease;pointer-events:none;';
             document.body.appendChild(flyer);
             const faceSpan = fab.querySelector('.case-fab-face');
-            if (faceSpan) faceSpan.textContent = '📂';
+            const CASE_OPEN_SVG = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 10 4 7h16l2 3"/><rect x="2" y="10" width="20" height="11" rx="2"/><path d="M8 10V7a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v3"/><path d="M2 14h20"/></svg>';
+            const CASE_CLOSED_SVG = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/><path d="M2 13h20"/></svg>';
+            if (faceSpan) faceSpan.innerHTML = CASE_OPEN_SVG;
             requestAnimationFrame(() => {
                 requestAnimationFrame(() => {
                     flyer.style.left = (rect.left + rect.width / 2) + 'px';
@@ -7616,7 +7618,7 @@
             });
             setTimeout(() => {
                 flyer.remove();
-                if (faceSpan) faceSpan.textContent = '💼';
+                if (faceSpan) faceSpan.innerHTML = CASE_CLOSED_SVG;
                 fab.style.transition = 'transform 0.25s ease';
                 fab.style.transform = 'scale(1.3)';
                 setTimeout(() => { fab.style.transform = 'scale(1)'; }, 250);
@@ -7663,12 +7665,15 @@
                 body.innerHTML = '<p class="text-sm text-gray-400 text-center py-6">No saved letters right now.</p>';
                 return;
             }
-            body.innerHTML = _caseLetters.map((l, idx) => {
-                const num = idx + 1;
-                const editBtn = `<button onclick="editCaseLetter('${l.letterId}')" title="Edit" style="width:34px;height:34px;flex-shrink:0;border-radius:999px;border:1.5px solid #e5e7eb;background:#fff;cursor:pointer;font-size:0.95rem;">✏️</button>`;
+            const EDIT_ICON_SVG = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
+            body.innerHTML = _caseLetters.map((l) => {
+                const nameLine = `<p style="font-weight:700;font-size:0.85rem;color:${l.status === 'paid' ? '#1d4ed8' : '#b91c1c'};">${escapeHtmlJob(l.letterName || 'My_Letter')}</p>`;
+                const companyLine = `<p style="font-size:0.72rem;color:#6b7280;margin-top:1px;">${l.companyName ? escapeHtmlJob(l.companyName) : 'Company not detected'}</p>`;
+                const editBtn = `<button onclick="editCaseLetter('${l.letterId}')" title="Edit" style="width:34px;height:34px;flex-shrink:0;border-radius:999px;border:1.5px solid #e5e7eb;background:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;color:#374151;">${EDIT_ICON_SVG}</button>`;
                 if (l.status === 'paid') {
                     return `<div style="border:1px solid #bfdbfe;background:#eff6ff;border-radius:12px;padding:12px 14px;">
-                        <p style="font-weight:700;font-size:0.85rem;color:#1d4ed8;">Letter #${num} — Paid, ready to download</p>
+                        ${nameLine}
+                        ${companyLine}
                         <div class="flex gap-2 mt-2">
                             <button onclick="attemptCaseDownload('${l.letterId}')" style="flex:1;background:#2563eb;color:#fff;font-weight:700;font-size:0.75rem;padding:7px 0;border-radius:999px;border:none;cursor:pointer;">⬇ Download</button>
                             ${editBtn}
@@ -7689,7 +7694,8 @@
                     </div>`;
                 }
                 return `<div style="border:1px solid #fecaca;background:#fef2f2;border-radius:12px;padding:12px 14px;">
-                    <p style="font-weight:700;font-size:0.85rem;color:#b91c1c;">Letter #${num} — Unpaid</p>
+                    ${nameLine}
+                    ${companyLine}
                     ${actionHtml}
                 </div>`;
             }).join('');
@@ -10324,8 +10330,8 @@ document.addEventListener('DOMContentLoaded', function() {
      itself and the main app page, since this is one SPA with tab-switching
      rather than separate pages) that tracks 0-CT bypass letters awaiting
      payment. Hidden whenever the user has none. ── -->
-<button id="caseFab" onclick="openCaseModal()" style="position:fixed;right:16px;bottom:84px;z-index:9990;width:52px;height:52px;border-radius:999px;background:#111827;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(0,0,0,0.3);border:none;cursor:pointer;">
-    <span class="case-fab-face" style="font-size:1.4rem;">💼</span>
+<button id="caseFab" onclick="openCaseModal()" style="position:fixed;right:16px;bottom:84px;z-index:9990;width:52px;height:52px;border-radius:999px;background:#111827;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(0,0,0,0.3);border:none;cursor:pointer;color:#fff;">
+    <span class="case-fab-face" style="width:24px;height:24px;display:flex;align-items:center;justify-content:center;"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/><path d="M2 13h20"/></svg></span>
     <span id="caseBadgeUnpaid" style="display:none;position:absolute;top:-4px;left:-4px;min-width:20px;height:20px;border-radius:999px;background:#ef4444;color:#fff;font-size:0.65rem;font-weight:800;align-items:center;justify-content:center;border:2px solid #fff;"></span>
     <span id="caseBadgePaid" style="display:none;position:absolute;top:-4px;right:-4px;min-width:20px;height:20px;border-radius:999px;background:#3b82f6;color:#fff;font-size:0.65rem;font-weight:800;align-items:center;justify-content:center;border:2px solid #fff;"></span>
 </button>
@@ -10335,7 +10341,7 @@ document.addEventListener('DOMContentLoaded', function() {
     <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden dark:bg-gray-900" style="max-height:85vh;display:flex;flex-direction:column;">
         <div style="background:linear-gradient(135deg,#111827,#1f2937);padding:18px 20px;flex-shrink:0;">
             <div class="flex items-center justify-between">
-                <h2 class="text-white font-bold text-base">💼 Your Letters Case</h2>
+                <h2 class="text-white font-bold text-base flex items-center gap-1.5"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/><path d="M2 13h20"/></svg> Your Letters Case</h2>
                 <button onclick="closeCaseModal()" class="text-white text-lg w-7 h-7 flex items-center justify-center rounded-full hover:bg-white hover:bg-opacity-20">✕</button>
             </div>
         </div>
@@ -10349,7 +10355,7 @@ document.addEventListener('DOMContentLoaded', function() {
     <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden dark:bg-gray-900" style="max-height:92vh;display:flex;flex-direction:column;">
         <div style="background:linear-gradient(135deg,#111827,#1f2937);padding:20px;flex-shrink:0;">
             <div class="flex items-center justify-between mb-1">
-                <h2 class="text-white font-bold text-base">💼 Your letter is saved</h2>
+                <h2 class="text-white font-bold text-base flex items-center gap-1.5"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/><path d="M2 13h20"/></svg> Your letter is saved</h2>
                 <button onclick="closeLetterSavedModal()" class="text-white text-lg w-7 h-7 flex items-center justify-center rounded-full hover:bg-white hover:bg-opacity-20">✕</button>
             </div>
             <p id="letterSavedModalMsg" style="color:rgba(255,255,255,0.78);font-size:0.78rem;line-height:1.4;">Don't worry, your letter is saved! You can pay 5 birr to download it, or pay once in a package to use it for future letter generations too — it's discounted and helps you in the future.</p>

@@ -28,6 +28,34 @@ const LETTER_PRICE_BIRR    = 5;
 // (250,000 CT / 99 birr ≈ 2,525 CT per birr × 5 birr ≈ 12,626, rounded down).
 const LETTER_CT_SETTLEMENT = 12500;
 
+// Pulls the company name the AI placed on its own line in the generated
+// letter (see generate-letter-background.js's prompt, instruction #3 — the
+// line right before the fixed "Subject: ..." line). The AI is explicitly
+// told to omit that line entirely when it can't tell the company from the
+// job description, so this returns null in that case rather than guessing.
+function extractCompanyName(letterText) {
+  if (!letterText || typeof letterText !== 'string') return null;
+  const lines = letterText.split('\n').map(l => l.trim());
+  const subjectIdx = lines.findIndex(l => /^subject:/i.test(l));
+  if (subjectIdx <= 0) return null;
+  const candidate = lines[subjectIdx - 1];
+  if (!candidate) return null;
+  // Guard against the "company name genuinely cannot be determined" case,
+  // where the next non-empty line above Subject is actually the Date (header
+  // block) or a greeting, not a company name.
+  if (/^dear\s/i.test(candidate)) return null;
+  if (candidate.length > 80) return null;
+  return candidate;
+}
+
+// First name only, for the "{FirstName}_Letter" label shown in the case —
+// falls back to a generic label if a name was never given.
+function firstNameFrom(fullName) {
+  if (!fullName || typeof fullName !== 'string') return null;
+  const first = fullName.trim().split(/\s+/)[0];
+  return first || null;
+}
+
 async function countUnpaidLetters(db, userId) {
   return db.collection('letters').countDocuments({ userId, status: 'unpaid' });
 }
@@ -92,5 +120,5 @@ async function updateLetterContent(db, letterId, userId, { letterText, templateI
 module.exports = {
   MAX_UNPAID_LETTERS, LETTER_PRICE_BIRR, LETTER_CT_SETTLEMENT,
   countUnpaidLetters, getCaseCounts, settleUnpaidLettersViaTokens, markLetterPaid,
-  updateLetterContent
+  updateLetterContent, extractCompanyName, firstNameFrom
 };
