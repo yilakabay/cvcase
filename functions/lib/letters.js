@@ -69,7 +69,28 @@ async function markLetterPaid(db, letterId, pendingPaymentId) {
   return result.modifiedCount > 0;
 }
 
+// Called from manage-letters.js's 'update-content' action, when the user
+// edits a saved (unpaid or paid) letter from the case — picks a different
+// template and/or changes the text, then taps "Save changes". Deliberately
+// does NOT touch `status`: editing a paid letter's wording doesn't make it
+// unpaid again, and editing an unpaid one doesn't pay for it either.
+async function updateLetterContent(db, letterId, userId, { letterText, templateId }) {
+  const col = db.collection('letters');
+  const update = { $set: { updatedAt: new Date() } };
+  if (typeof letterText === 'string' && letterText.trim()) update.$set.letterText = letterText;
+  if (typeof templateId === 'string' && templateId.trim()) update.$set.templateId = templateId;
+  const result = await col.findOneAndUpdate(
+    { _id: letterId, userId },
+    update,
+    { returnDocument: 'after' }
+  );
+  // mongodb driver v5's findOneAndUpdate wraps the doc as { value, ok } —
+  // value is null when nothing matched (wrong user/letterId).
+  return result ? result.value : null;
+}
+
 module.exports = {
   MAX_UNPAID_LETTERS, LETTER_PRICE_BIRR, LETTER_CT_SETTLEMENT,
-  countUnpaidLetters, getCaseCounts, settleUnpaidLettersViaTokens, markLetterPaid
+  countUnpaidLetters, getCaseCounts, settleUnpaidLettersViaTokens, markLetterPaid,
+  updateLetterContent
 };

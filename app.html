@@ -553,6 +553,7 @@
         let _caseLetters = [];
         let _letterPriceBirr = 5;
         let _pendingLetterId = null;      // set while the payment sheet is open for a single-letter payment
+        let _editingCaseLetterId = null;  // set while editing an older saved case letter in the Letter-tab editor
         // Name of a purchased pack (used in notifications) — e.g. '1,000,000 CT'.
         function planLabel(p) { const k = TOPUP_PACKS.find(x => x.id === p); return k ? k.label : 'CT'; }
         function getPw() { return localStorage.getItem('cv_sessionToken') || ''; }
@@ -3225,6 +3226,9 @@
 
         async function generateLetterForJob() {
             if (!currentJobDetail) return;
+            if (!(await checkLetterCaseBeforeGenerate())) return;
+            _editingCaseLetterId = null;
+            relabelDownloadButtons('Download');
             const errEl = document.getElementById('jobLetterError');
             errEl.classList.add('hidden');
 
@@ -6598,6 +6602,9 @@
         fetchCustomLetterTemplates();
 
         async function downloadLetterAsPdf() {
+            // Editing an older saved case letter — this button now means
+            // "Save changes", not "Download" (see editCaseLetter()).
+            if (_editingCaseLetterId) { await saveLetterCaseEdits(); return; }
             if (!lastGeneratedLetterText && !lastGeneratedLetterHtml) { showMessage('error', 'No letter to download.'); return; }
             if (!(await ensureLetterDownloadable())) return;
             const doc = buildLetterPdfDoc(selectedLetterTemplateId);
@@ -6710,6 +6717,9 @@
 
         // ── Main Generate Letter ──────────────────────────────────────────────
         async function generateLetter() {
+            if (!(await checkLetterCaseBeforeGenerate())) return;
+            _editingCaseLetterId = null;
+            relabelDownloadButtons('Download');
             // First collect any values typed into the missing-info inline panel
             // and save them to profile, then merge into the hidden fields.
             await collectAndSaveLetterMissingFields();
@@ -6986,6 +6996,8 @@
             document.getElementById('generationView').classList.add('hidden');
             document.getElementById('letterResult').classList.add('hidden');
             generationStopped = false;
+            _editingCaseLetterId = null;
+            relabelDownloadButtons('Download');
             // Reset desktop workspace
             if (typeof dtShowLetterIdle === 'function') dtShowLetterIdle();
         }
@@ -7386,13 +7398,164 @@
         // normal, CT-billed letter never touches any of this — currentLetterId
         // stays null and currentLetterPaid stays true, so the download
         // functions above fall straight through.
+        // Relabels every "Download" button on the letter result pages (there
+        // are a few, one per layout) — used to switch it to "Save Changes"
+        // while editing a saved case letter, and back to "Download" otherwise.
+        function relabelDownloadButtons(label) {
+            document.querySelectorAll('button[onclick="downloadLetterAsPdf()"]').forEach(btn => {
+                for (const node of btn.childNodes) {
+                    if (node.nodeType === Node.TEXT_NODE && node.textContent.trim()) {
+                        node.textContent = ' ' + label;
+                        return;
+                    }
+                }
+                btn.textContent = label;
+            });
+        }
+
+        // Checked the instant "Generate" is clicked, before any progress
+        // animation starts — not after the AI call finishes. Only relevant
+        // when the user is at 0 CT (anyone with a balance goes through the
+        // normal billed path and is never affected by any of this).
+        async function checkLetterCaseBeforeGenerate() {
+            if (userBalance > 0) return true;
+            try {
+                const res = await fetch('/.netlify/functions/manage-letters', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ userId, sessionToken: getPw(), action: 'list' })
+                });
+                const data = await res.json();
+                if (data && data.success) {
+                    refreshLetterCaseFromData(data);
+                    const max = data.maxUnpaid || 3;
+                    if ((data.unpaidCount || 0) >= max) {
+                        showMessage('error', `You have ${data.unpaidCount} unpaid letter(s) waiting in your case. Please pay for one (or top up) before generating another.`);
+                        openCaseModal();
+                        return false;
+                    }
+                }
+            } catch (e) { /* if this pre-check itself fails, the server's own gate in generate-letter.js still catches it */ }
+            return true;
+        }
+
+        // "Download" button inside the case, for one specific saved letter —
+        // separate from ensureLetterDownloadable(), which only ever looks at
+        // whichever letter is currently open in the editor (currentLetterId).
+        async function attemptCaseDownload(letterId) {
+            try {
+                const res = await fetch('/.netlify/functions/manage-letters', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ userId, sessionToken: getPw(), action: 'list' })
+                });
+                const data = await res.json();
+                if (data && data.success) {
+                    refreshLetterCaseFromData(data);
+                    const letter = (data.letters || []).find(l => l.letterId === letterId);
+                    if (letter && (letter.status === 'paid' || letter.status === 'downloaded')) {
+                        closeCaseModal();
+                        await downloadStoredCaseLetter(letterId);
+                        return;
+                    }
+                }
+            } catch (e) { /* fall through to the pay popup below */ }
+            showLetterSavedModal(letterId);
+        }
+
+        // Downloads a letter straight from its saved case content, without
+        // opening the full editor — used for a letter that's already paid.
+        async function downloadStoredCaseLetter(letterId) {
+            showLoadingOverlay('Preparing download…');
+            try {
+                const res = await fetch('/.netlify/functions/manage-letters', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ userId, sessionToken: getPw(), action: 'get', letterId })
+                });
+                const data = await res.json();
+                hideLoadingOverlay();
+                if (!res.ok || !data.success) { showMessage('error', friendlyError(data.error, 'Could not load this letter.')); return; }
+                lastGeneratedLetterText = data.letterText || '';
+                lastGeneratedLetterHtml = null;
+                currentLetterId = letterId;
+                currentLetterPaid = true;
+                selectedLetterTemplateId = data.templateId || 'default';
+                const doc = buildLetterPdfDoc(selectedLetterTemplateId);
+                const filename = (lastGeneratedFirstName || 'Letter') + '_Letter.pdf';
+                if (isRunningInTelegram()) sendPdfToTelegramBot(doc.output('arraybuffer'), filename);
+                else { doc.save(filename); showMessage('success', 'Letter downloaded!'); }
+                markLetterDownloadedIfNeeded();
+            } catch (e) { hideLoadingOverlay(); showMessage('error', 'Network error. Please try again.'); }
+        }
+
+        // "Edit" button inside the case — reopens a saved letter (any status)
+        // in the full Letter-tab editor: same template strip, same text
+        // editing, exactly like a freshly generated letter. The Download
+        // button there becomes "Save changes" for as long as _editingCaseLetterId
+        // is set (see downloadLetterAsPdf()/saveLetterCaseEdits()).
+        async function editCaseLetter(letterId) {
+            closeCaseModal();
+            showLoadingOverlay('Loading your letter…');
+            try {
+                const res = await fetch('/.netlify/functions/manage-letters', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ userId, sessionToken: getPw(), action: 'get', letterId })
+                });
+                const data = await res.json();
+                hideLoadingOverlay();
+                if (!res.ok || !data.success) { showMessage('error', friendlyError(data.error, 'Could not load this letter.')); return; }
+                _editingCaseLetterId = letterId;
+                currentLetterId = letterId;
+                currentLetterPaid = (data.status === 'paid' || data.status === 'downloaded');
+                lastGeneratedLetterText = data.letterText || '';
+                lastGeneratedLetterHtml = null;
+                lastGeneratedFirstName = (document.getElementById('fullName') && document.getElementById('fullName').value.split(' ')[0]) || 'Letter';
+                switchTab('letter');
+                openLetterResultPage(); // resets selectedLetterTemplateId to 'default' — restore it right after
+                selectedLetterTemplateId = data.templateId || 'default';
+                renderLetterTemplateStrip();
+                updateLetterPreview();
+                relabelDownloadButtons('Save Changes');
+                showMessage('success', 'Editing your saved letter — pick a template or edit the text, then tap Save Changes.');
+            } catch (e) { hideLoadingOverlay(); showMessage('error', 'Network error. Please try again.'); }
+        }
+
+        // Reached from downloadLetterAsPdf() while _editingCaseLetterId is set
+        // — saves the current template + text back onto that same letter doc
+        // instead of downloading, then shows the usual pay/packages popup if
+        // it's still unpaid (editing never changes paid status by itself).
+        async function saveLetterCaseEdits() {
+            const letterId = _editingCaseLetterId;
+            if (!letterId) return;
+            const letterText = lastGeneratedLetterHtml ? editorHtmlToPlainText(lastGeneratedLetterHtml) : (lastGeneratedLetterText || '');
+            showLoadingOverlay('Saving changes…');
+            try {
+                const res = await fetch('/.netlify/functions/manage-letters', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ userId, sessionToken: getPw(), action: 'update-content', letterId, letterText, templateId: selectedLetterTemplateId })
+                });
+                const data = await res.json();
+                hideLoadingOverlay();
+                if (!res.ok || !data.success) { showMessage('error', friendlyError(data.error, 'Could not save your changes.')); return; }
+                currentLetterId = letterId;
+                currentLetterPaid = !!data.paid;
+                refreshLetterCase();
+                if (!currentLetterPaid) {
+                    showLetterSavedModal(letterId, 'Your letter is updated in your case! Pay to download the updated version.');
+                } else {
+                    showMessage('success', 'Your letter is updated.');
+                }
+            } catch (e) { hideLoadingOverlay(); showMessage('error', 'Network error. Please try again.'); }
+        }
+
         function onLetterJobResult(jobResult) {
             currentLetterId = jobResult.letterId || null;
             currentLetterPaid = !currentLetterId;
             if (currentLetterId) {
+                // Just save it quietly into the case — no popup yet. The
+                // "don't worry, it's saved" pay prompt only appears once the
+                // user actually tries to download it (see
+                // ensureLetterDownloadable()), not right after generation.
                 playLetterToCaseAnimation();
                 refreshLetterCase();
-                setTimeout(() => showLetterSavedModal(currentLetterId), 850);
             }
         }
 
@@ -7416,8 +7579,10 @@
                     }
                 }
             } catch (e) { /* fall through to the paywall popup below */ }
-            openCaseModal();
-            showMessage('error', `This letter is saved in your case — pay ${_letterPriceBirr} ETB (or a CT package) to download it.`);
+            // This is the one moment the "don't worry, it's saved" popup is
+            // ever shown — right when the user actually tries to download,
+            // not right after generating.
+            showLetterSavedModal(currentLetterId);
             return false;
         }
 
@@ -7500,10 +7665,14 @@
             }
             body.innerHTML = _caseLetters.map((l, idx) => {
                 const num = idx + 1;
+                const editBtn = `<button onclick="editCaseLetter('${l.letterId}')" title="Edit" style="width:34px;height:34px;flex-shrink:0;border-radius:999px;border:1.5px solid #e5e7eb;background:#fff;cursor:pointer;font-size:0.95rem;">✏️</button>`;
                 if (l.status === 'paid') {
                     return `<div style="border:1px solid #bfdbfe;background:#eff6ff;border-radius:12px;padding:12px 14px;">
                         <p style="font-weight:700;font-size:0.85rem;color:#1d4ed8;">Letter #${num} — Paid, ready to download</p>
-                        <p style="font-size:0.72rem;color:#3b82f6;margin-top:2px;">Open it from the Letter tab and tap Download.</p>
+                        <div class="flex gap-2 mt-2">
+                            <button onclick="attemptCaseDownload('${l.letterId}')" style="flex:1;background:#2563eb;color:#fff;font-weight:700;font-size:0.75rem;padding:7px 0;border-radius:999px;border:none;cursor:pointer;">⬇ Download</button>
+                            ${editBtn}
+                        </div>
                     </div>`;
                 }
                 let actionHtml;
@@ -7511,9 +7680,12 @@
                     actionHtml = `<p style="font-size:0.72rem;color:#92400e;margin-top:6px;">Payment under review — we'll notify you once it's verified.</p>` +
                         (l.pendingCanReport ? `<button onclick="reportLetterPayment('${l.letterId}')" style="margin-top:6px;font-size:0.72rem;font-weight:700;color:#b45309;text-decoration:underline;background:none;border:none;cursor:pointer;padding:0;">Report — not resolved after 30 min</button>` : '');
                 } else {
+                    // Download here doesn't actually download — it's unpaid, so
+                    // it opens the same Pay-this-letter / Packages prompt as
+                    // trying to download it from the editor would.
                     actionHtml = `<div class="flex gap-2 mt-2">
-                        <button onclick="openLetterPaymentPopup('${l.letterId}')" style="flex:1;background:#111827;color:#fff;font-weight:700;font-size:0.75rem;padding:7px 0;border-radius:999px;border:none;cursor:pointer;">Pay ${_letterPriceBirr} ETB</button>
-                        <button onclick="closeCaseModal();openUpgradeModal();" style="flex:1;background:#fff;color:#111827;font-weight:700;font-size:0.75rem;padding:7px 0;border-radius:999px;border:1.5px solid #e5e7eb;cursor:pointer;">Packages</button>
+                        <button onclick="attemptCaseDownload('${l.letterId}')" style="flex:1;background:#111827;color:#fff;font-weight:700;font-size:0.75rem;padding:7px 0;border-radius:999px;border:none;cursor:pointer;">⬇ Download</button>
+                        ${editBtn}
                     </div>`;
                 }
                 return `<div style="border:1px solid #fecaca;background:#fef2f2;border-radius:12px;padding:12px 14px;">
@@ -7550,10 +7722,18 @@
         // generation, and reachable again from the case modal's Pay button ───
         let _lsLetterId = null, _lsTier = 'individual', _lsPackId = null;
 
-        function showLetterSavedModal(letterId) {
+        function showLetterSavedModal(letterId, customMessage) {
             _lsLetterId = letterId; _lsTier = 'individual'; _lsPackId = null;
             setLetterSavedTab('single');
+            const msgEl = document.getElementById('letterSavedModalMsg');
+            if (msgEl) {
+                msgEl.textContent = customMessage || `Don't worry, your letter is saved! You can pay ${_letterPriceBirr} birr to download it, or pay once in a package to use it for future letter generations too — it's discounted and helps you in the future.`;
+            }
             document.getElementById('letterSavedModal').classList.remove('hidden');
+            // This popup must float above the case modal too — e.g. when
+            // reached by clicking Download on a letter inside an already-open
+            // case modal — not sit behind it.
+            document.getElementById('letterSavedModal').style.zIndex = '10050';
         }
         function closeLetterSavedModal() {
             document.getElementById('letterSavedModal').classList.add('hidden');
@@ -8261,7 +8441,7 @@
 </div>
 
 <!-- PAYMENT POPUP -->
-<div id="paymentPopupOverlay" class="hidden fixed inset-0 z-[9990]" onclick="if(event.target===this) closePaymentPopup()">
+<div id="paymentPopupOverlay" class="hidden fixed inset-0 z-[10090]" onclick="if(event.target===this) closePaymentPopup()">
     <div id="paymentPopupBg" class="absolute inset-0 bg-black bg-opacity-50"></div>
     <div id="paymentPopupSheet" class="absolute bg-white shadow-2xl dark:bg-gray-900" style="transform:translateY(100%);transition:transform 0.3s ease-out;">
         <div id="paymentDragBar" class="w-10 h-1 bg-gray-300 rounded-full mx-auto mb-4"></div>
@@ -10172,7 +10352,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 <h2 class="text-white font-bold text-base">💼 Your letter is saved</h2>
                 <button onclick="closeLetterSavedModal()" class="text-white text-lg w-7 h-7 flex items-center justify-center rounded-full hover:bg-white hover:bg-opacity-20">✕</button>
             </div>
-            <p style="color:rgba(255,255,255,0.78);font-size:0.78rem;line-height:1.4;">Don't worry, your letter is saved! You can pay 5 birr to download it, or pay once in a package to use it for future letter generations too — it's discounted and helps you in the future.</p>
+            <p id="letterSavedModalMsg" style="color:rgba(255,255,255,0.78);font-size:0.78rem;line-height:1.4;">Don't worry, your letter is saved! You can pay 5 birr to download it, or pay once in a package to use it for future letter generations too — it's discounted and helps you in the future.</p>
         </div>
         <div class="p-4 flex flex-col gap-3" style="overflow-y:auto;">
             <div class="flex gap-2">

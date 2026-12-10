@@ -11,13 +11,22 @@
 // Actions:
 //   'list'            -> { unpaidCount, paidCount, letters: [...] }
 //   'mark-downloaded'  (letterId required) -> marks one paid letter 'downloaded'
+//   'get'             (letterId required) -> { letterText, templateId, status }
+//                      — lets the "Edit" button in the case re-open a saved
+//                      letter in the full Letter-tab editor (template strip,
+//                      text edits) exactly as a fresh letter would be.
+//   'update-content'  (letterId, letterText, templateId required) -> saves
+//                      the user's edits back onto the same letter doc,
+//                      without touching its paid/unpaid status — reached
+//                      from the editor's "Save changes" button (shown
+//                      instead of "Download" while editing a case letter).
 //
 // Every letter here only ever exists because of a 0-CT bypass generation
 // (see generate-letter-background.js) — a normal, CT-billed letter never
 // gets a `letters` doc and isn't covered by (or gated on) any of this.
 
 const { getDb, authenticate, errorResponse } = require('./lib/ai-billing');
-const { LETTER_PRICE_BIRR, LETTER_CT_SETTLEMENT, MAX_UNPAID_LETTERS } = require('./lib/letters');
+const { LETTER_PRICE_BIRR, LETTER_CT_SETTLEMENT, MAX_UNPAID_LETTERS, updateLetterContent } = require('./lib/letters');
 
 exports.handler = async (event, context) => {
   context.callbackWaitsForEmptyEventLoop = false;
@@ -30,7 +39,7 @@ exports.handler = async (event, context) => {
   try { body = JSON.parse(event.body); }
   catch { return { statusCode: 400, body: JSON.stringify({ error: 'Invalid JSON' }) }; }
 
-  const { userId, sessionToken, action, letterId } = body;
+  const { userId, sessionToken, action, letterId, letterText, templateId } = body;
 
   try {
     const db = await getDb();
@@ -46,6 +55,48 @@ exports.handler = async (event, context) => {
         { $set: { status: 'downloaded', downloadedAt: new Date() } }
       );
       return { statusCode: 200, body: JSON.stringify({ success: true }) };
+    }
+
+    if (action === 'get') {
+      if (!letterId) {
+        return { statusCode: 400, body: JSON.stringify({ error: 'letterId is required.' }) };
+      }
+      const doc = await col.findOne({ _id: letterId, userId });
+      if (!doc) {
+        return { statusCode: 404, body: JSON.stringify({ error: 'Letter not found.' }) };
+      }
+      return {
+        statusCode: 200,
+        body: JSON.stringify({
+          success: true,
+          letterId: doc._id,
+          status: doc.status,
+          letterText: doc.letterText || '',
+          templateId: doc.templateId || 'default'
+        })
+      };
+    }
+
+    if (action === 'update-content') {
+      if (!letterId) {
+        return { statusCode: 400, body: JSON.stringify({ error: 'letterId is required.' }) };
+      }
+      if ((!letterText || !letterText.trim()) && (!templateId || !templateId.trim())) {
+        return { statusCode: 400, body: JSON.stringify({ error: 'Nothing to save.' }) };
+      }
+      const updated = await updateLetterContent(db, letterId, userId, { letterText, templateId });
+      if (!updated) {
+        return { statusCode: 404, body: JSON.stringify({ error: 'Letter not found.' }) };
+      }
+      return {
+        statusCode: 200,
+        body: JSON.stringify({
+          success: true,
+          letterId: updated._id,
+          status: updated.status,
+          paid: updated.status === 'paid' || updated.status === 'downloaded'
+        })
+      };
     }
 
     // ── default: 'list' ──────────────────────────────────────────────────

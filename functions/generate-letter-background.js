@@ -351,7 +351,14 @@ exports.handler = async (event) => {
           userId,
           jobId,
           status: 'unpaid',
-          createdAt: new Date()
+          createdAt: new Date(),
+          // Snapshot of the letter as generated, so it can be re-opened for
+          // editing/downloading from the case later (a fresh page load has
+          // nothing left in memory). Overwritten whenever the user explicitly
+          // edits-and-saves this letter from the case (see manage-letters.js's
+          // 'update-content' action) — never mutated any other way.
+          letterText,
+          templateId: 'default'
         });
       } catch (e) {
         console.error('generate-letter-background: failed to record unpaid letter:', e.message);
