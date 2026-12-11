@@ -4097,7 +4097,9 @@
             if (n.type === 'letter_payment_received') return `We received your ${a} letter payment. Reviewing now…`;
             if (n.type === 'letter_payment_verified') return `Your letter is now downloadable!`;
             if (n.type === 'letter_payment_rejected') return `Your letter payment could not be verified.`;
-            if (n.type === 'letters_settled_via_tokens') return `${fmtCT(n.ctDeducted)} CT used to pay for ${n.letterCount} saved letter(s).`;
+            if (n.type === 'letters_settled_via_tokens') return n.letterCount > 0
+                ? `${fmtCT(n.ctDeducted)} CT used to pay for ${n.letterCount} saved letter(s).`
+                : `${fmtCT(n.ctDeducted)} CT applied toward your unpaid letter(s) — not quite enough yet.`;
             return 'New notification.';
         }
         function notifBodyText(n) {
@@ -4146,7 +4148,15 @@
             if (n.type === 'letter_payment_received') return `We received your ${amt} payment for a saved letter. We review it soon — check the case icon, your letter will become downloadable once verified. If it's not downloadable within 30 minutes, you can report it from your account page.`;
             if (n.type === 'letter_payment_verified') return `Your letter payment of ${amt} has been verified — it's now downloadable. Open it from the Letter tab or your case.`;
             if (n.type === 'letter_payment_rejected') { const r = n.reason ? `<br><br><strong>Reason:</strong> ${n.reason}` : ''; return `We were unable to verify your ${amt} letter payment.${r} The letter stays saved in your case — you can try again.`; }
-            if (n.type === 'letters_settled_via_tokens') return `We subtracted <strong>${fmtCT(n.ctDeducted)} CT</strong> because you had ${n.letterCount} unpaid letter(s) saved in your case — they're all downloadable now.`;
+            if (n.type === 'letters_settled_via_tokens') {
+                const stillLocked = Number(n.lettersStillUnpaid || 0);
+                if (n.letterCount > 0 && stillLocked === 0) {
+                    return `We subtracted <strong>${fmtCT(n.ctDeducted)} CT</strong> because you had ${n.letterCount} unpaid letter(s) saved in your case — they're all downloadable now.`;
+                } else if (n.letterCount > 0 && stillLocked > 0) {
+                    return `We subtracted <strong>${fmtCT(n.ctDeducted)} CT</strong> and unlocked ${n.letterCount} letter(s) in your case. ${stillLocked} letter(s) are still locked — ${fmtCT(n.ctNeededForNext)} more CT unlocks the next one.`;
+                }
+                return `We subtracted <strong>${fmtCT(n.ctDeducted)} CT</strong> toward your unpaid letter(s) in your case — it wasn't quite enough to unlock one yet. ${fmtCT(n.ctNeededForNext)} more CT will unlock the next one.`;
+            }
             return '';
         }
 
@@ -5883,6 +5893,16 @@
 
         function editorHtmlToPlainText(html) {
             return html
+                // Browsers auto-fill an otherwise-empty contenteditable
+                // <div></div> (one blank line, from textToHtmlWithLinks'
+                // one-<div>-per-line output) with a lone <br> just to keep
+                // it visible/clickable — that <br> IS the div's one blank
+                // line, not an extra one. Collapsing it first stops that
+                // single blank line from being counted twice (once for the
+                // <br>, once for the </div>) and doubling into two blank
+                // lines — i.e. a widened paragraph gap — every time a
+                // letter is opened in the editor and saved.
+                .replace(/<br\s*\/?>\s*<\/div>/gi, '</div>')
                 .replace(/<br\s*\/?>/gi, '\n')
                 .replace(/<\/p>/gi, '\n')
                 .replace(/<\/div>/gi, '\n')

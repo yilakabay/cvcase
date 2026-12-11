@@ -81,13 +81,14 @@ exports.handler = async (event, context) => {
       // though the user now has plenty of tokens. Mirrors receive-sms.js /
       // admin-verify.js / payment-report.js's identical settle-then-notify
       // step after crediting tokens.
-      const settlement = await settleUnpaidLettersViaTokens(db, userId);
-      if (settlement.count > 0) {
+      const settlement = await settleUnpaidLettersViaTokens(db, userId, tokens);
+      if (settlement.ctDeducted > 0) {
         await usersCol.updateOne({ phoneNumber: userId }, { $inc: { tokens: -settlement.ctDeducted } });
         newBalance = Math.max(0, newBalance - settlement.ctDeducted);
         await usersCol.updateOne({ phoneNumber: userId }, { $push: { notifications: {
           id: crypto.randomUUID(), read: false, type: 'letters_settled_via_tokens',
           letterCount: settlement.count, ctDeducted: settlement.ctDeducted,
+          lettersStillUnpaid: settlement.lettersStillUnpaid, ctNeededForNext: settlement.ctNeededForNext,
           resolvedBy: 'admin_grant', createdAt: new Date()
         } } });
       }

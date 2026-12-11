@@ -76,15 +76,53 @@ async function getCaseCounts(db, userId) {
 // Marks every currently-unpaid letter as paid and returns how much CT that
 // consumes, so the caller can credit (pack.tokens - ctDeducted), floored at
 // 0, and tell the user why their credited amount was reduced.
-async function settleUnpaidLettersViaTokens(db, userId) {
+// Whenever a user with unpaid bypass letters receives CT (any source: a
+// package purchase, an admin grant, ...), ALL of the newly credited CT is
+// diverted toward paying off that letter debt first — never partially
+// applied and partially left spendable while letters are still outstanding.
+// Each letter costs LETTER_CT_SETTLEMENT; a grant smaller than that doesn't
+// unlock anything by itself, but still gets fully deducted and remembered as
+// progress (on the user doc's `letterPartialCreditCt` field) so the next
+// top-up picks up where this one left off instead of the user needing to
+// hit the full amount in one grant. Example with 2 unpaid letters
+// (LETTER_CT_SETTLEMENT = 12,500, so 25,000 owed in total):
+//   grant 12,500 -> unlocks 1, 0 left over, 1 letter still locked
+//   grant 20,000 -> unlocks 1 (12,500), 7,500 carried forward, needs 5,000 more
+//   grant 10,000 -> unlocks 0, 10,000 carried forward, needs 2,500 more
+// Only the amount actually needed to clear the remaining debt is ever taken
+// from a grant — once every unpaid letter is covered, anything left over
+// stays as normal spendable CT rather than being swallowed too.
+async function settleUnpaidLettersViaTokens(db, userId, grantedCt) {
   const col = db.collection('letters');
-  const unpaid = await col.find({ userId, status: 'unpaid' }).toArray();
-  if (!unpaid.length) return { count: 0, ctDeducted: 0 };
-  await col.updateMany(
-    { _id: { $in: unpaid.map(l => l._id) } },
-    { $set: { status: 'paid', paidAt: new Date(), paidVia: 'token_settlement' } }
-  );
-  return { count: unpaid.length, ctDeducted: unpaid.length * LETTER_CT_SETTLEMENT };
+  const usersCol = db.collection('users');
+  const granted = Math.max(0, Number(grantedCt) || 0);
+
+  const unpaid = await col.find({ userId, status: 'unpaid' }).sort({ createdAt: 1 }).toArray();
+  if (!unpaid.length || granted <= 0) return { count: 0, ctDeducted: 0, lettersStillUnpaid: unpaid.length, ctNeededForNext: 0 };
+
+  const user = await usersCol.findOne({ phoneNumber: userId });
+  const existingCredit = Math.max(0, Number(user && user.letterPartialCreditCt) || 0);
+
+  const maxDebt = unpaid.length * LETTER_CT_SETTLEMENT;
+  const remainingDebt = Math.max(0, maxDebt - existingCredit);
+  const ctDeducted = Math.min(granted, remainingDebt); // never take more than is actually owed
+
+  const creditPool = existingCredit + ctDeducted;
+  const lettersToUnlock = Math.min(unpaid.length, Math.floor(creditPool / LETTER_CT_SETTLEMENT));
+  const newPartialCredit = creditPool - lettersToUnlock * LETTER_CT_SETTLEMENT;
+
+  if (lettersToUnlock > 0) {
+    const toUnlock = unpaid.slice(0, lettersToUnlock).map(l => l._id); // oldest first
+    await col.updateMany(
+      { _id: { $in: toUnlock } },
+      { $set: { status: 'paid', paidAt: new Date(), paidVia: 'token_settlement' } }
+    );
+  }
+  await usersCol.updateOne({ phoneNumber: userId }, { $set: { letterPartialCreditCt: newPartialCredit } });
+
+  const lettersStillUnpaid = unpaid.length - lettersToUnlock;
+  const ctNeededForNext = lettersStillUnpaid > 0 ? (LETTER_CT_SETTLEMENT - newPartialCredit) : 0;
+  return { count: lettersToUnlock, ctDeducted, lettersStillUnpaid, ctNeededForNext };
 }
 
 // Called when a direct single-letter (LETTER_PRICE_BIRR) payment is verified.

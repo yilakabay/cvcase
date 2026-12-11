@@ -161,13 +161,15 @@ exports.handler = async (event, context) => {
         const pack = outcome.pack;
         await creditTokens(usersCol, pending.userId, pack.tokens);
 
-        const settlement = await settleUnpaidLettersViaTokens(db, pending.userId);
-        if (settlement.count > 0) {
+        const settlement = await settleUnpaidLettersViaTokens(db, pending.userId, pack.tokens);
+        if (settlement.ctDeducted > 0) {
           await usersCol.updateOne({ phoneNumber: pending.userId }, { $inc: { tokens: -settlement.ctDeducted } });
           await writeNotification(usersCol, pending.userId, {
             type: 'letters_settled_via_tokens',
             letterCount: settlement.count,
             ctDeducted: settlement.ctDeducted,
+            lettersStillUnpaid: settlement.lettersStillUnpaid,
+            ctNeededForNext: settlement.ctNeededForNext,
             resolvedBy: 'admin_report'
           });
         }

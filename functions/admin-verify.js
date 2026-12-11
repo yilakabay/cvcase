@@ -222,14 +222,16 @@ exports.handler = async (event, context) => {
       // Same settlement as the automatic SMS-match path: a manually-verified
       // top-up also clears any still-unpaid bypass letters, deducted from
       // the tokens just credited.
-      const settlement = await settleUnpaidLettersViaTokens(db, pending.userId);
-      if (settlement.count > 0) {
+      const settlement = await settleUnpaidLettersViaTokens(db, pending.userId, pack.tokens);
+      if (settlement.ctDeducted > 0) {
         await usersCol.updateOne({ phoneNumber: pending.userId }, { $inc: { tokens: -settlement.ctDeducted } });
         await writeNotification(usersCol, pending.userId, {
           id: crypto.randomUUID(),
           type: 'letters_settled_via_tokens',
           letterCount: settlement.count,
           ctDeducted: settlement.ctDeducted,
+          lettersStillUnpaid: settlement.lettersStillUnpaid,
+          ctNeededForNext: settlement.ctNeededForNext,
           resolvedBy: 'admin_manual'
         });
       }

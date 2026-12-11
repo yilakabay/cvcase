@@ -260,13 +260,15 @@ async function verifyPendingPayment(db, pending) {
     // A top-up also clears any letters generated during a 0-CT bypass that
     // are still unpaid — settled out of the tokens just credited, not paid
     // separately, since the user is now topping up anyway.
-    const settlement = await settleUnpaidLettersViaTokens(db, pending.userId);
-    if (settlement.count > 0) {
+    const settlement = await settleUnpaidLettersViaTokens(db, pending.userId, pack.tokens);
+    if (settlement.ctDeducted > 0) {
         await usersCol.updateOne({ phoneNumber: pending.userId }, { $inc: { tokens: -settlement.ctDeducted } });
         await writeNotification(usersCol, pending.userId, {
-            type:        'letters_settled_via_tokens',
-            letterCount: settlement.count,
-            ctDeducted:  settlement.ctDeducted,
+            type:              'letters_settled_via_tokens',
+            letterCount:       settlement.count,
+            ctDeducted:        settlement.ctDeducted,
+            lettersStillUnpaid: settlement.lettersStillUnpaid,
+            ctNeededForNext:    settlement.ctNeededForNext,
             resolvedBy:  'system_auto'
         });
     }
