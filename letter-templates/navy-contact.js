@@ -155,7 +155,7 @@ window.LETTER_TEMPLATES_LIB['navy-contact'] = {
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(11.5);
         doc.setTextColor(TEXT[0], TEXT[1], TEXT[2]);
-        const closingLabel = 'Kind regards,';
+        const closingLabel = parsed.signOff || 'Kind regards,';
         doc.text(closingLabel, pageW - mR - doc.getTextWidth(closingLabel), y);
         y += 54; // blank space to print and sign by hand — no auto-drawn signature
 

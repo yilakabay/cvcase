@@ -126,7 +126,7 @@ window.LETTER_TEMPLATES_LIB['navy-banner'] = {
         doc.setFont('times', 'bold');
         doc.setFontSize(12);
         doc.setTextColor(TEXT[0], TEXT[1], TEXT[2]);
-        doc.text('Kind regards,', mL, y);
+        doc.text(parsed.signOff || 'Kind regards,', mL, y);
         y += 56; // blank space to print and sign by hand — no auto-drawn signature
 
         doc.setFont('times', 'bold');
