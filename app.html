@@ -520,18 +520,30 @@
          and a deferred script wouldn't run until after this inline script
          already had. Add a new <script src="letter-templates/<id>.js"></script>
          line here (same, no defer) for each new template. -->
-    <script src="letter-templates/default.js"></script>
+    <!-- ?v=20261212 below: these 6 files are loaded with NO query string at
+         all otherwise, and the _headers Cache-Control: no-cache rule only
+         makes a browser ASK the server to check for a newer version — it
+         doesn't guarantee that every client actually does that ask
+         correctly (an embedded webview, e.g. Telegram's in-app browser, can
+         keep serving an already-fetched copy of one of these files longer
+         than others, with no way to tell it apart from a genuine code bug
+         by symptom alone — same letter, different templates, different
+         sign-off, even though the parsing logic was verified correct for
+         all 6). A version query string sidesteps that entirely: it's a
+         different URL, so there is nothing stale to revalidate — bump the
+         date whenever any letter-templates/*.js file changes. -->
+    <script src="letter-templates/default.js?v=20261212"></script>
     <!-- Shared word-wrap/justify/contact-icon/text-parsing helpers used by
          every structurally custom template (ones with their own renderFull,
          like navy-contact.js and navy-banner.js below). Loaded once, also
          NOT deferred, before any template file that calls these functions. -->
-    <script src="letter-templates/_shared.js"></script>
-    <script src="letter-templates/navy-contact.js"></script>
-    <script src="letter-templates/navy-banner.js"></script>
-    <script src="letter-templates/blush-ribbon.js"></script>
-    <script src="letter-templates/gold-elegant.js"></script>
-    <script src="letter-templates/slate-accent.js"></script>
-    <script src="letter-templates/noir-bookmark.js"></script>
+    <script src="letter-templates/_shared.js?v=20261212"></script>
+    <script src="letter-templates/navy-contact.js?v=20261212"></script>
+    <script src="letter-templates/navy-banner.js?v=20261212"></script>
+    <script src="letter-templates/blush-ribbon.js?v=20261212"></script>
+    <script src="letter-templates/gold-elegant.js?v=20261212"></script>
+    <script src="letter-templates/slate-accent.js?v=20261212"></script>
+    <script src="letter-templates/noir-bookmark.js?v=20261212"></script>
     <script>
         let userId = null;
         let userBalance = 0; // CT balance (1 CT = 1 real AI token). Display only — the server is the only one that ever changes it.
