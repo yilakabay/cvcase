@@ -115,7 +115,7 @@ window.LETTER_TEMPLATES_LIB['noir-bookmark'] = {
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(11.5);
         doc.setTextColor(TEXT[0], TEXT[1], TEXT[2]);
-        doc.text(parsed.signOff || 'Sincerely,', mL, y);
+        doc.text('Sincerely,', mL, y);
         y += 58; // blank space to print and sign by hand — no auto-drawn signature
 
         doc.setFont('helvetica', 'bold');

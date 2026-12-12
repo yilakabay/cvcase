@@ -7617,14 +7617,9 @@
 
         function markLetterDownloadedIfNeeded() {
             if (!currentLetterId) return;
-            // Snapshot whichever template the download just used — this is
-            // the only moment a first-time (non-edit) template choice ever
-            // gets persisted, so re-opening this letter via "Edit" later
-            // restores the actual template that was downloaded, not
-            // whatever it happened to be created with.
             fetch('/.netlify/functions/manage-letters', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ userId, sessionToken: getPw(), action: 'mark-downloaded', letterId: currentLetterId, templateId: selectedLetterTemplateId })
+                body: JSON.stringify({ userId, sessionToken: getPw(), action: 'mark-downloaded', letterId: currentLetterId })
             }).catch(() => {});
             refreshLetterCase();
         }
