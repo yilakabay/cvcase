@@ -20,6 +20,16 @@
 // header/signature needs only the middle part, or it would repeat the
 // name/subject/sign-off twice. Falls back to showing the raw text as one
 // paragraph if the shape doesn't match (e.g. a hand-edited letter).
+// The sign-off itself is never fixed to one phrase — the AI picks one of
+// six at random per letter (see generate-letter-background.js's
+// SIGN_OFFS), and the user can hand-edit it in the letter editor. Every
+// template used to hardcode its own closing word (e.g. always "Kind
+// regards,") regardless of what was actually written/edited, so an edit
+// made in one template (or the random choice made at generation time)
+// silently reverted back to that template's fixed word in every other
+// template and after any edit-and-save. `signOff` below is the actual
+// phrase found in the text (with its own trailing comma kept), so every
+// template can draw what was really written instead of its own guess.
 function parseGeneratedLetterBody(rawText) {
     const lines = (rawText || '').split(/\r?\n/);
     const subjectIdx = lines.findIndex(l => /^\s*subject\s*:/i.test(l));
@@ -30,10 +40,11 @@ function parseGeneratedLetterBody(rawText) {
     }
 
     if (subjectIdx === -1 || signOffIdx === -1 || signOffIdx <= subjectIdx) {
-        return { subjectText: 'Job Application', greeting: 'Dear Hiring Manager', bodyParagraphs: [(rawText || '').trim()].filter(Boolean) };
+        return { subjectText: 'Job Application', greeting: 'Dear Hiring Manager', bodyParagraphs: [(rawText || '').trim()].filter(Boolean), signOff: 'Sincerely,' };
     }
 
     const subjectText = lines[subjectIdx].replace(/^\s*subject\s*:\s*/i, '').trim() || 'Job Application';
+    const signOff = lines[signOffIdx].trim();
 
     let greetingIdx = subjectIdx + 1;
     while (greetingIdx < signOffIdx && lines[greetingIdx].trim() === '') greetingIdx++;
@@ -45,7 +56,7 @@ function parseGeneratedLetterBody(rawText) {
         .map(p => p.replace(/\s*\n\s*/g, ' ').trim())
         .filter(Boolean);
 
-    return { subjectText, greeting, bodyParagraphs: bodyParagraphs.length ? bodyParagraphs : [bodyText].filter(Boolean) };
+    return { subjectText, greeting, bodyParagraphs: bodyParagraphs.length ? bodyParagraphs : [bodyText].filter(Boolean), signOff };
 }
 
 // Greedy word-wrap into arrays of words (not pre-joined strings) so
@@ -138,6 +149,7 @@ function parseGeneratedLetterBodyRich(ctx) {
         if (subjectIdx === -1 || signOffIdx === -1 || signOffIdx <= subjectIdx) return plainFallback();
 
         const subjectText = blockText(blocks[subjectIdx]).replace(/^\s*subject\s*:\s*/i, '').trim() || 'Job Application';
+        const signOff = blockText(blocks[signOffIdx]).trim();
 
         let greetingIdx = subjectIdx + 1;
         while (greetingIdx < signOffIdx && blockText(blocks[greetingIdx]).trim() === '') greetingIdx++;
@@ -162,7 +174,7 @@ function parseGeneratedLetterBodyRich(ctx) {
         if (cur.length) bodyParagraphs.push(cur);
 
         return {
-            subjectText, greeting,
+            subjectText, greeting, signOff,
             bodyParagraphs: bodyParagraphs.length ? bodyParagraphs : [[{ text: rawText.trim(), bold: false, italic: false }]]
         };
     } catch (e) {

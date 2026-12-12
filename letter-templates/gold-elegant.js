@@ -159,7 +159,7 @@ window.LETTER_TEMPLATES_LIB['gold-elegant'] = {
         doc.setFont('times', 'bold');
         doc.setFontSize(12);
         doc.setTextColor(TEXT[0], TEXT[1], TEXT[2]);
-        const closingLabel = 'Kind regards,';
+        const closingLabel = parsed.signOff || 'Kind regards,';
         doc.text(closingLabel, pageW - mR - doc.getTextWidth(closingLabel), y);
         y += 56; // blank space to print and sign by hand — no auto-drawn signature
 

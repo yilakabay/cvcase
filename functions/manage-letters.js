@@ -50,9 +50,18 @@ exports.handler = async (event, context) => {
       if (!letterId) {
         return { statusCode: 400, body: JSON.stringify({ error: 'letterId is required.' }) };
       }
+      // Also snapshot whichever template was actually selected for this
+      // download — previously only an explicit edit-and-save (the 'update-
+      // content' action below) ever persisted templateId, so a letter whose
+      // template was picked at normal generation/download time (never
+      // opened through the case editor) stayed stuck on the 'default'
+      // value it was created with. Re-opening it via "Edit" later then read
+      // that stale 'default' back and silently opened the wrong template.
+      const patch = { status: 'downloaded', downloadedAt: new Date() };
+      if (typeof templateId === 'string' && templateId.trim()) patch.templateId = templateId;
       await col.updateOne(
         { _id: letterId, userId, status: 'paid' },
-        { $set: { status: 'downloaded', downloadedAt: new Date() } }
+        { $set: patch }
       );
       return { statusCode: 200, body: JSON.stringify({ success: true }) };
     }
@@ -139,7 +148,13 @@ exports.handler = async (event, context) => {
             // "{FirstName}_Letter" per-letter label, falling back to a
             // generic one for letters generated before this was tracked.
             letterName:  firstName ? `${firstName}_Letter` : 'My_Letter',
-            companyName: extractCompanyName(d.letterText) || null,
+            // Prefer the company snapshotted at generation time (a known
+            // fact, from the job listing this letter was started from — see
+            // generate-letter-background.js) — only fall back to reparsing
+            // the AI's own letter text when that wasn't available (e.g. a
+            // letter written from pasted/free-text job description with no
+            // selected job listing).
+            companyName: d.company || extractCompanyName(d.letterText) || null,
             hasPendingPayment: !!pending,
             pendingId: pending ? pending._id.toString() : null,
             pendingSubmittedAt: pending ? pending.submittedAt : null,

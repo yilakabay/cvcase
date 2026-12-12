@@ -160,6 +160,18 @@ exports.handler = async (event) => {
     const chosenClosing = pickRandom(CLOSING_STRATEGIES);
     const chosenSignOff = pickRandom(SIGN_OFFS);
     const subjectPosition = targetPosition.replace(/\s+at\s+.+$/i, '').trim() || targetPosition;
+    // When this letter was started from a job listing, the client builds
+    // targetPosition as "<title> at <company>" (see app.html) — the company
+    // half of that, when present, is a known fact, not something to guess
+    // back out of the AI's finished text later. Stored on the `letters` doc
+    // below so the case's "company" label can use it directly instead of
+    // relying only on extractCompanyName() reparsing the letter body (which
+    // returns nothing whenever the AI judged the company "cannot be
+    // determined" and correctly omitted that line, even though the real
+    // company — the one this letter was actually written for — was known
+    // all along).
+    const targetPositionCompanyMatch = targetPosition.match(/\s+at\s+(.+)$/i);
+    const knownCompany = targetPositionCompanyMatch ? targetPositionCompanyMatch[1].trim() : null;
 
     const prompt = `
       TARGET POSITION: "${targetPosition}"
@@ -362,7 +374,9 @@ exports.handler = async (event) => {
           // The name the user typed into the letter form, snapshotted here so
           // the case can label this letter "{FirstName}_Letter" even after a
           // fresh page load (nothing is left in memory then to read it from).
-          fullName: fullName || null
+          fullName: fullName || null,
+          // See knownCompany's comment above.
+          company: knownCompany || null
         });
       } catch (e) {
         console.error('generate-letter-background: failed to record unpaid letter:', e.message);
