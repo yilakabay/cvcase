@@ -9,3 +9,18 @@
 
 /admin.html
   Cache-Control: no-cache, no-store, must-revalidate
+
+# letter-templates/*.js (default.js, _shared.js, navy-contact.js, etc.) had
+# no rule here at all, so they fell back to Netlify's default static-asset
+# caching — long-lived and with no cache-busting query string anywhere app.html
+# references them. That let a browser/webview keep serving an old cached copy
+# of just whichever of these 6 files it happened to have already fetched,
+# independently of the others and independently of app.html itself (which is
+# never cached, above) — exactly why a sign-off fix could appear to "work" in
+# some templates and not others on the same device right after a deploy, with
+# no code difference between them. no-cache (not no-store) still lets the
+# browser keep a copy but makes it always revalidate with the server first,
+# so a new deploy takes effect on the very next load instead of silently
+# waiting out whatever cache lifetime was previously set.
+/letter-templates/*
+  Cache-Control: no-cache, must-revalidate
