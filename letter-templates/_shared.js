@@ -31,10 +31,31 @@
 function parseGeneratedLetterBody(rawText) {
     const lines = (rawText || '').split(/\r?\n/);
     const subjectIdx = lines.findIndex(l => /^\s*subject\s*:/i.test(l));
-    const signOffPhrases = ['sincerely,', 'best regards,', 'kind regards,', 'yours faithfully,', 'respectfully,', 'warm regards,'];
-    let signOffIdx = -1;
+
+    // The sign-off line used to be found by matching it against a fixed
+    // list of exact phrases (e.g. "sincerely,"). That broke the instant a
+    // user typed their own closing in the editor — a perfectly normal
+    // edit — because it no longer matched any entry in the list, so this
+    // whole parse "failed" and silently fell back to dumping the ENTIRE
+    // letter (header, subject, greeting, sign-off and name all together)
+    // into the body, while the template ALSO drew its own header/sign-off
+    // from the name/phone/email/address fields — duplicating everything.
+    //
+    // The AI's letter format is fixed regardless of wording: body
+    // paragraphs, then a blank line, then the sign-off on its own line,
+    // then a blank line, then the printed name on its own line. So instead
+    // of matching exact wording, find the sign-off structurally — it's
+    // simply whichever non-blank line sits right before the last non-blank
+    // line (the name) — which works no matter what the user typed there.
+    let lastNonBlankIdx = -1;
     for (let i = lines.length - 1; i >= 0; i--) {
-        if (signOffPhrases.includes(lines[i].trim().toLowerCase())) { signOffIdx = i; break; }
+        if (lines[i].trim() !== '') { lastNonBlankIdx = i; break; }
+    }
+    let signOffIdx = -1;
+    if (lastNonBlankIdx > -1) {
+        for (let i = lastNonBlankIdx - 1; i >= 0; i--) {
+            if (lines[i].trim() !== '') { signOffIdx = i; break; }
+        }
     }
 
     if (subjectIdx === -1 || signOffIdx === -1 || signOffIdx <= subjectIdx) {
@@ -140,10 +161,21 @@ function parseGeneratedLetterBodyRich(ctx) {
         const blocks = parseHtmlBlocks(ctx.rawHtml); // [{align, segments:[{text,bold,italic,...}]}]
         const blockText = b => b.segments.map(s => s.text).join('');
         const subjectIdx = blocks.findIndex(b => /^\s*subject\s*:/i.test(blockText(b)));
-        const signOffPhrases = ['sincerely,', 'best regards,', 'kind regards,', 'yours faithfully,', 'respectfully,', 'warm regards,'];
-        let signOffIdx = -1;
+
+        // Same structural fix as parseGeneratedLetterBody() above: the
+        // sign-off block is whichever non-blank block sits right before the
+        // last non-blank block (the printed name), regardless of its exact
+        // wording — not a match against a fixed phrase list, which broke on
+        // any hand-edited closing.
+        let lastNonBlankIdx = -1;
         for (let i = blocks.length - 1; i >= 0; i--) {
-            if (signOffPhrases.includes(blockText(blocks[i]).trim().toLowerCase())) { signOffIdx = i; break; }
+            if (blockText(blocks[i]).trim() !== '') { lastNonBlankIdx = i; break; }
+        }
+        let signOffIdx = -1;
+        if (lastNonBlankIdx > -1) {
+            for (let i = lastNonBlankIdx - 1; i >= 0; i--) {
+                if (blockText(blocks[i]).trim() !== '') { signOffIdx = i; break; }
+            }
         }
         if (subjectIdx === -1 || signOffIdx === -1 || signOffIdx <= subjectIdx) return plainFallback();
 
