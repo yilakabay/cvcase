@@ -160,6 +160,18 @@ exports.handler = async (event) => {
     const chosenClosing = pickRandom(CLOSING_STRATEGIES);
     const chosenSignOff = pickRandom(SIGN_OFFS);
     const subjectPosition = targetPosition.replace(/\s+at\s+.+$/i, '').trim() || targetPosition;
+    // When this letter was started from a job listing, app.html builds
+    // targetPosition client-side as "<title> at <company>" — the company
+    // half, when present, is a known fact (the actual employer this letter
+    // was written for), not something to guess back out of the AI's
+    // finished text later. Snapshotted below onto the letters doc so the
+    // case's "company" label can use it directly instead of relying only on
+    // extractCompanyName() reparsing the letter body, which returns nothing
+    // whenever the AI judged the company "cannot be determined" from the
+    // job description text alone and correctly left that line out — even
+    // though the real company was known all along.
+    const knownCompanyMatch = targetPosition.match(/\s+at\s+(.+)$/i);
+    const knownCompany = knownCompanyMatch ? knownCompanyMatch[1].trim() : null;
 
     const prompt = `
       TARGET POSITION: "${targetPosition}"
@@ -362,7 +374,9 @@ exports.handler = async (event) => {
           // The name the user typed into the letter form, snapshotted here so
           // the case can label this letter "{FirstName}_Letter" even after a
           // fresh page load (nothing is left in memory then to read it from).
-          fullName: fullName || null
+          fullName: fullName || null,
+          // See knownCompany's comment above.
+          company: knownCompany || null
         });
       } catch (e) {
         console.error('generate-letter-background: failed to record unpaid letter:', e.message);

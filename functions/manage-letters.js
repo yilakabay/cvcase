@@ -20,6 +20,12 @@
 //                      without touching its paid/unpaid status — reached
 //                      from the editor's "Save changes" button (shown
 //                      instead of "Download" while editing a case letter).
+//   'delete'          (letterId required) -> removes one letter the user no
+//                      longer wants to keep in the case. Only allowed once
+//                      it's 'paid' or 'downloaded' — an 'unpaid' letter still
+//                      owes money (it already used one of the user's 3 free
+//                      bypass slots), so it can't be deleted out from under
+//                      that, only paid off or settled via CT like any other.
 //
 // Every letter here only ever exists because of a 0-CT bypass generation
 // (see generate-letter-background.js) — a normal, CT-billed letter never
@@ -54,6 +60,24 @@ exports.handler = async (event, context) => {
         { _id: letterId, userId, status: 'paid' },
         { $set: { status: 'downloaded', downloadedAt: new Date() } }
       );
+      return { statusCode: 200, body: JSON.stringify({ success: true }) };
+    }
+
+    if (action === 'delete') {
+      if (!letterId) {
+        return { statusCode: 400, body: JSON.stringify({ error: 'letterId is required.' }) };
+      }
+      const result = await col.deleteOne({ _id: letterId, userId, status: { $in: ['paid', 'downloaded'] } });
+      if (result.deletedCount === 0) {
+        // Either it doesn't exist, belongs to someone else, or is still
+        // 'unpaid' — tell the client which, so it can show the right
+        // message instead of a silent no-op.
+        const existing = await col.findOne({ _id: letterId, userId });
+        if (existing && existing.status === 'unpaid') {
+          return { statusCode: 409, body: JSON.stringify({ error: 'This letter is still unpaid and can\'t be removed yet — pay for it or settle it with CT first.' }) };
+        }
+        return { statusCode: 404, body: JSON.stringify({ error: 'Letter not found.' }) };
+      }
       return { statusCode: 200, body: JSON.stringify({ success: true }) };
     }
 
@@ -139,7 +163,13 @@ exports.handler = async (event, context) => {
             // "{FirstName}_Letter" per-letter label, falling back to a
             // generic one for letters generated before this was tracked.
             letterName:  firstName ? `${firstName}_Letter` : 'My_Letter',
-            companyName: extractCompanyName(d.letterText) || null,
+            // Prefer the company snapshotted at generation time (a known
+            // fact, from the job listing this letter was started from —
+            // see generate-letter-background.js) — only fall back to
+            // reparsing the AI's own letter text when that wasn't
+            // available (a letter built from pasted/free-text job
+            // description with no selected job listing).
+            companyName: d.company || extractCompanyName(d.letterText) || null,
             hasPendingPayment: !!pending,
             pendingId: pending ? pending._id.toString() : null,
             pendingSubmittedAt: pending ? pending.submittedAt : null,
