@@ -7588,7 +7588,14 @@
                 currentLetterId = letterId;
                 currentLetterPaid = (data.status === 'paid' || data.status === 'downloaded');
                 lastGeneratedLetterText = data.letterText || '';
-                lastGeneratedLetterHtml = null;
+                // Restore the saved rich HTML (bold/italic) when there is
+                // one — a letter never edited with formatting won't have
+                // one yet, so fall back to building plain HTML from the
+                // text, same as a freshly generated letter does.
+                lastGeneratedLetterHtml = data.letterHtml
+                    || textToHtmlWithLinks(lastGeneratedLetterText,
+                        (document.getElementById('phone') && document.getElementById('phone').value) || '',
+                        (document.getElementById('email') && document.getElementById('email').value) || '');
                 lastGeneratedFirstName = (document.getElementById('fullName') && document.getElementById('fullName').value.split(' ')[0]) || 'Letter';
                 switchTab('letter');
                 openLetterResultPage(); // resets selectedLetterTemplateId to 'default' — restore it right after
@@ -7608,11 +7615,16 @@
             const letterId = _editingCaseLetterId;
             if (!letterId) return;
             const letterText = lastGeneratedLetterHtml ? editorHtmlToPlainText(lastGeneratedLetterHtml) : (lastGeneratedLetterText || '');
+            // Send the rich HTML too, not just the flattened text — this is
+            // what carries any bold/italic applied in the editor; saving
+            // only the plain text silently lost that formatting the next
+            // time this same letter was reopened via the case's Edit button.
+            const letterHtml = lastGeneratedLetterHtml || null;
             showLoadingOverlay('Saving changes…');
             try {
                 const res = await fetch('/.netlify/functions/manage-letters', {
                     method: 'POST', headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ userId, sessionToken: getPw(), action: 'update-content', letterId, letterText, templateId: selectedLetterTemplateId })
+                    body: JSON.stringify({ userId, sessionToken: getPw(), action: 'update-content', letterId, letterText, letterHtml, templateId: selectedLetterTemplateId })
                 });
                 const data = await res.json();
                 hideLoadingOverlay();

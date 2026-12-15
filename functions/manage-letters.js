@@ -11,15 +11,19 @@
 // Actions:
 //   'list'            -> { unpaidCount, paidCount, letters: [...] }
 //   'mark-downloaded'  (letterId required) -> marks one paid letter 'downloaded'
-//   'get'             (letterId required) -> { letterText, templateId, status }
+//   'get'             (letterId required) -> { letterText, letterHtml, templateId, status }
 //                      — lets the "Edit" button in the case re-open a saved
 //                      letter in the full Letter-tab editor (template strip,
 //                      text edits) exactly as a fresh letter would be.
-//   'update-content'  (letterId, letterText, templateId required) -> saves
-//                      the user's edits back onto the same letter doc,
-//                      without touching its paid/unpaid status — reached
-//                      from the editor's "Save changes" button (shown
-//                      instead of "Download" while editing a case letter).
+//                      letterHtml (when saved) carries bold/italic made in
+//                      the editor; null for a letter never formatted yet.
+//   'update-content'  (letterId, letterText, letterHtml?, templateId required)
+//                      -> saves the user's edits back onto the same letter
+//                      doc, without touching its paid/unpaid status —
+//                      reached from the editor's "Save changes" button
+//                      (shown instead of "Download" while editing a case
+//                      letter). letterHtml is saved alongside letterText so
+//                      bold/italic survives being reopened later.
 //   'delete'          (letterId required) -> removes one letter the user no
 //                      longer wants to keep in the case. Only allowed once
 //                      it's 'paid' or 'downloaded' — an 'unpaid' letter still
@@ -45,7 +49,7 @@ exports.handler = async (event, context) => {
   try { body = JSON.parse(event.body); }
   catch { return { statusCode: 400, body: JSON.stringify({ error: 'Invalid JSON' }) }; }
 
-  const { userId, sessionToken, action, letterId, letterText, templateId } = body;
+  const { userId, sessionToken, action, letterId, letterText, letterHtml, templateId } = body;
 
   try {
     const db = await getDb();
@@ -96,6 +100,7 @@ exports.handler = async (event, context) => {
           letterId: doc._id,
           status: doc.status,
           letterText: doc.letterText || '',
+          letterHtml: doc.letterHtml || null,
           templateId: doc.templateId || 'default'
         })
       };
@@ -108,7 +113,7 @@ exports.handler = async (event, context) => {
       if ((!letterText || !letterText.trim()) && (!templateId || !templateId.trim())) {
         return { statusCode: 400, body: JSON.stringify({ error: 'Nothing to save.' }) };
       }
-      const updated = await updateLetterContent(db, letterId, userId, { letterText, templateId });
+      const updated = await updateLetterContent(db, letterId, userId, { letterText, letterHtml, templateId });
       if (!updated) {
         return { statusCode: 404, body: JSON.stringify({ error: 'Letter not found.' }) };
       }

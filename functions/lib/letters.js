@@ -140,10 +140,17 @@ async function markLetterPaid(db, letterId, pendingPaymentId) {
 // template and/or changes the text, then taps "Save changes". Deliberately
 // does NOT touch `status`: editing a paid letter's wording doesn't make it
 // unpaid again, and editing an unpaid one doesn't pay for it either.
-async function updateLetterContent(db, letterId, userId, { letterText, templateId }) {
+async function updateLetterContent(db, letterId, userId, { letterText, letterHtml, templateId }) {
   const col = db.collection('letters');
   const update = { $set: { updatedAt: new Date() } };
   if (typeof letterText === 'string' && letterText.trim()) update.$set.letterText = letterText;
+  // letterHtml carries bold/italic formatting made in the editor — without
+  // saving it too, reopening a saved letter via the case's Edit button had
+  // nothing but the flattened plain text to restore, silently losing any
+  // bold/italic the user had applied. Saved alongside letterText, not in
+  // place of it, since letterText is still what every plain-text path
+  // (extractCompanyName, the AI's own re-reads, etc.) relies on.
+  if (typeof letterHtml === 'string' && letterHtml.trim()) update.$set.letterHtml = letterHtml;
   if (typeof templateId === 'string' && templateId.trim()) update.$set.templateId = templateId;
   const result = await col.findOneAndUpdate(
     { _id: letterId, userId },
