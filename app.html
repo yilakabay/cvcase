@@ -6803,6 +6803,17 @@
         async function mergeLetterTextWithCv() {
             if (!lastGeneratedLetterText && !lastGeneratedLetterHtml) { showMessage('error', 'No letter to merge.'); return; }
             if (!(await ensureLetterDownloadable())) return;
+            await performMergeLetterWithCvDownload();
+        }
+
+        // Shared merge+download core, used both by the letter-edition page's
+        // "Merge with CV" button (after its own ensureLetterDownloadable()
+        // paywall check above) and by the case's merge button (after
+        // attemptCaseMerge()'s own server-verified paid check below). Neither
+        // caller lets an unpaid letter reach this — a merged PDF is still a
+        // real downloadable copy of the letter, so it must never be produced
+        // for a letter that hasn't been paid for.
+        async function performMergeLetterWithCvDownload() {
             let cvPdfSources = [];
             if (cvFilesArray.length > 0) {
                 showLoadingOverlay('Converting CV to PDF…');
@@ -6840,6 +6851,58 @@
                 markLetterDownloadedIfNeeded();
             } catch(err) { console.error('Merge error:', err); showMessage('error', 'Failed to merge. Please try again.'); }
             finally { hideLoadingOverlay(); }
+        }
+
+        // "Merge with CV" button inside the case — only ever reachable from a
+        // row the case already renders as paid/downloadable (see
+        // renderCaseModal()), but re-verifies payment status against the
+        // server before loading any content, exactly like attemptCaseDownload(),
+        // so a stale client-side case list can never let an unpaid letter's
+        // merge go through.
+        async function attemptCaseMerge(letterId) {
+            try {
+                const res = await fetch('/.netlify/functions/manage-letters', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ userId, sessionToken: getPw(), action: 'list' })
+                });
+                const data = await res.json();
+                if (data && data.success) {
+                    refreshLetterCaseFromData(data);
+                    const letter = (data.letters || []).find(l => l.letterId === letterId);
+                    if (letter && (letter.status === 'paid' || letter.status === 'downloaded')) {
+                        closeCaseModal();
+                        await mergeStoredCaseLetterWithCv(letterId);
+                        return;
+                    }
+                }
+            } catch (e) { /* fall through to the pay popup below */ }
+            showLetterSavedModal(letterId);
+        }
+
+        // Loads a case letter's saved content (same as downloadStoredCaseLetter)
+        // and merges it with the user's CV instead of downloading it alone.
+        async function mergeStoredCaseLetterWithCv(letterId) {
+            showLoadingOverlay('Loading letter…');
+            try {
+                const res = await fetch('/.netlify/functions/manage-letters', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ userId, sessionToken: getPw(), action: 'get', letterId })
+                });
+                const data = await res.json();
+                hideLoadingOverlay();
+                if (!res.ok || !data.success) { showMessage('error', friendlyError(data.error, 'Could not load this letter.')); return; }
+                if (!data.letterText || !data.letterText.trim()) {
+                    showMessage('error', 'This letter has no saved content to merge. Please use Edit to regenerate it, or contact support.');
+                    return;
+                }
+                lastGeneratedLetterText = data.letterText;
+                lastGeneratedLetterHtml = null;
+                lastGeneratedFirstName = (data.fullName && data.fullName.split(' ')[0]) || 'Letter';
+                currentLetterId = letterId;
+                currentLetterPaid = true;
+                selectedLetterTemplateId = data.templateId || 'default';
+                await performMergeLetterWithCvDownload();
+            } catch (e) { hideLoadingOverlay(); showMessage('error', 'Network error. Please try again.'); }
         }
 
         // ── Inline Field Error Helpers ────────────────────────────────────────
@@ -7951,6 +8014,11 @@
                     // money, so removing it is blocked server-side too (see
                     // manage-letters.js's 'delete' action).
                     const removeBtn = `<button onclick="removeCaseLetter('${l.letterId}')" title="Remove" style="width:34px;height:34px;flex-shrink:0;border-radius:999px;border:1.5px solid #fecaca;background:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;color:#b91c1c;">${TRASH_ICON_SVG}</button>`;
+                    // Merge with CV is only ever rendered on a 'paid' letter's
+                    // row — attemptCaseMerge() also re-verifies payment against
+                    // the server before producing anything, so even a stale
+                    // client-side case list can't let an unpaid letter through.
+                    const mergeBtn = `<button onclick="attemptCaseMerge('${l.letterId}')" style="flex:1;background:#fff;color:#2563eb;font-weight:700;font-size:0.75rem;padding:7px 0;border-radius:999px;border:1.5px solid #2563eb;cursor:pointer;">Merge with CV</button>`;
                     return `<div style="border:1px solid #bfdbfe;background:#eff6ff;border-radius:12px;padding:12px 14px;">
                         ${nameLine}
                         ${companyLine}
@@ -7958,6 +8026,9 @@
                             <button onclick="attemptCaseDownload('${l.letterId}')" style="flex:1;background:#2563eb;color:#fff;font-weight:700;font-size:0.75rem;padding:7px 0;border-radius:999px;border:none;cursor:pointer;">⬇ Download</button>
                             ${editBtn}
                             ${removeBtn}
+                        </div>
+                        <div class="flex gap-2 mt-2">
+                            ${mergeBtn}
                         </div>
                     </div>`;
                 }

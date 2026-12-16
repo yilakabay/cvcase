@@ -122,7 +122,8 @@ exports.handler = async (event, context) => {
           status: doc.status,
           letterText: doc.letterText || '',
           letterHtml: doc.letterHtml || null,
-          templateId: doc.templateId || 'default'
+          templateId: doc.templateId || 'default',
+          fullName: doc.fullName || null
         })
       };
     }
