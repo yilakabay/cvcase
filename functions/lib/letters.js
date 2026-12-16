@@ -20,6 +20,18 @@
 // is downloadable immediately, exactly as before this feature existed.
 
 const MAX_UNPAID_LETTERS   = 3;
+// A normal, CT-billed letter is downloadable immediately and never gets a
+// `letters` doc on its own (see the file comment above) — but the user can
+// choose to explicitly keep one in the case too (the "Save" button next to
+// Download), so it survives a reload instead of only existing in that one
+// page's memory. Capped the same way the free-bypass slots are, so the case
+// never grows unbounded: MAX_UNPAID_LETTERS (locked, red) + MAX_SAVED_LETTERS
+// (already paid, blue) = 6 letters max sitting in the case at once. These
+// saved letters get `source: 'saved'` and start life already `status: 'paid'`
+// (there's nothing to pay for — the CT was already spent generating it) —
+// unlike a bypass letter, which starts `'unpaid'` and only reaches `'paid'`
+// once actually paid for or settled.
+const MAX_SAVED_LETTERS    = 3;
 const LETTER_PRICE_BIRR    = 5;
 // Flat CT amount deducted per unpaid letter when the user clears their case
 // by buying a CT package instead of paying per-letter. Not derived from any
@@ -69,6 +81,40 @@ async function getCaseCounts(db, userId) {
     col.countDocuments({ userId, status: 'paid' })
   ]);
   return { unpaid, paid };
+}
+
+// Called from manage-letters.js's 'save' action — the case's "Save" button
+// shown next to Download for a normal, CT-billed letter that was never a
+// free-bypass generation and so has no `letters` doc yet. Unlike a bypass
+// letter, there's nothing to pay here: the CT was already spent generating
+// it, so it's inserted directly as `status: 'paid'`. Capped at
+// MAX_SAVED_LETTERS regardless of how many (if any) unpaid/paid bypass
+// letters the user separately has — that's a different slot, gated by
+// MAX_UNPAID_LETTERS instead. Returns { full: true } without inserting
+// anything once the cap is hit, so the caller can tell the user their case
+// is full rather than silently failing.
+async function saveLetterToCase(db, userId, { letterText, letterHtml, templateId, fullName, company, jobId }) {
+  const col = db.collection('letters');
+  const savedCount = await col.countDocuments({ userId, source: 'saved' });
+  if (savedCount >= MAX_SAVED_LETTERS) return { full: true };
+
+  const letterId = require('crypto').randomUUID();
+  await col.insertOne({
+    _id: letterId,
+    userId,
+    jobId: jobId || null,
+    status: 'paid',
+    source: 'saved',
+    createdAt: new Date(),
+    paidAt: new Date(),
+    paidVia: 'ct_generation',
+    letterText: letterText || '',
+    letterHtml: (typeof letterHtml === 'string' && letterHtml.trim()) ? letterHtml : null,
+    templateId: templateId || 'default',
+    fullName: fullName || null,
+    company: company || null
+  });
+  return { full: false, letterId };
 }
 
 // Called whenever a CT package purchase is verified (auto SMS-match or
@@ -163,7 +209,7 @@ async function updateLetterContent(db, letterId, userId, { letterText, letterHtm
 }
 
 module.exports = {
-  MAX_UNPAID_LETTERS, LETTER_PRICE_BIRR, LETTER_CT_SETTLEMENT,
+  MAX_UNPAID_LETTERS, MAX_SAVED_LETTERS, LETTER_PRICE_BIRR, LETTER_CT_SETTLEMENT,
   countUnpaidLetters, getCaseCounts, settleUnpaidLettersViaTokens, markLetterPaid,
-  updateLetterContent, extractCompanyName, firstNameFrom
+  updateLetterContent, saveLetterToCase, extractCompanyName, firstNameFrom
 };

@@ -30,13 +30,23 @@
 //                      owes money (it already used one of the user's 3 free
 //                      bypass slots), so it can't be deleted out from under
 //                      that, only paid off or settled via CT like any other.
+//   'save'            (letterText, letterHtml?, templateId, fullName?,
+//                      company?, jobId? ) -> explicitly keeps a normal,
+//                      CT-billed letter in the case (the "Save" button shown
+//                      next to Download for a letter that isn't a 0-CT
+//                      bypass generation and so has no `letters` doc yet).
+//                      Nothing to pay here — the CT was already spent
+//                      generating it — so it's inserted straight to
+//                      'paid'. Capped at MAX_SAVED_LETTERS; past that,
+//                      returns { full: true } instead of saving.
 //
-// Every letter here only ever exists because of a 0-CT bypass generation
-// (see generate-letter-background.js) — a normal, CT-billed letter never
-// gets a `letters` doc and isn't covered by (or gated on) any of this.
+// A letter here either came from a 0-CT bypass generation (see
+// generate-letter-background.js) or was explicitly kept via the 'save'
+// action above — a normal, CT-billed letter the user never chose to save
+// has no `letters` doc and isn't covered by (or gated on) any of this.
 
 const { getDb, authenticate, errorResponse } = require('./lib/ai-billing');
-const { LETTER_PRICE_BIRR, LETTER_CT_SETTLEMENT, MAX_UNPAID_LETTERS, updateLetterContent, extractCompanyName, firstNameFrom } = require('./lib/letters');
+const { LETTER_PRICE_BIRR, LETTER_CT_SETTLEMENT, MAX_UNPAID_LETTERS, MAX_SAVED_LETTERS, updateLetterContent, saveLetterToCase, extractCompanyName, firstNameFrom } = require('./lib/letters');
 
 exports.handler = async (event, context) => {
   context.callbackWaitsForEmptyEventLoop = false;
@@ -49,7 +59,7 @@ exports.handler = async (event, context) => {
   try { body = JSON.parse(event.body); }
   catch { return { statusCode: 400, body: JSON.stringify({ error: 'Invalid JSON' }) }; }
 
-  const { userId, sessionToken, action, letterId, letterText, letterHtml, templateId } = body;
+  const { userId, sessionToken, action, letterId, letterText, letterHtml, templateId, fullName, company, jobId } = body;
 
   try {
     const db = await getDb();
@@ -83,6 +93,17 @@ exports.handler = async (event, context) => {
         return { statusCode: 404, body: JSON.stringify({ error: 'Letter not found.' }) };
       }
       return { statusCode: 200, body: JSON.stringify({ success: true }) };
+    }
+
+    if (action === 'save') {
+      if (!letterText || !letterText.trim()) {
+        return { statusCode: 400, body: JSON.stringify({ error: 'Nothing to save.' }) };
+      }
+      const result = await saveLetterToCase(db, userId, { letterText, letterHtml, templateId, fullName, company, jobId });
+      if (result.full) {
+        return { statusCode: 409, body: JSON.stringify({ error: `Your case is full (max ${MAX_SAVED_LETTERS} saved letters) — you can still download this one, just not save it. Remove a saved letter from your case first if you'd like to save this one instead.`, full: true }) };
+      }
+      return { statusCode: 200, body: JSON.stringify({ success: true, letterId: result.letterId }) };
     }
 
     if (action === 'get') {
@@ -154,6 +175,8 @@ exports.handler = async (event, context) => {
         unpaidCount,
         paidCount,
         maxUnpaid: MAX_UNPAID_LETTERS,
+        maxSaved: MAX_SAVED_LETTERS,
+        savedCount: docs.filter(d => d.source === 'saved').length,
         letterPriceBirr: LETTER_PRICE_BIRR,
         letterCtSettlement: LETTER_CT_SETTLEMENT,
         letters: docs.map(d => {
