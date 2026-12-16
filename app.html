@@ -6051,6 +6051,16 @@
             updateSaveChangesBtnState();
             syncEditedContactFieldsFromLetterText(lastGeneratedLetterText);
             closeEditPopup(true);
+            // A text edit on an already-saved case letter used to only live
+            // in memory until the page's own "Save Changes" button (really
+            // saveLetterCaseEdits()) was tapped separately — so closing this
+            // editor felt "saved" but a text-only edit was silently dropped
+            // the moment the user backed out of the letter page without
+            // remembering that second tap. Persist it to the case right
+            // away instead: the bottom Save Changes button is then only
+            // ever needed for a template switch (which doesn't go through
+            // this editor at all), matching what it's labeled for.
+            if (_editingCaseLetterId) saveLetterCaseEdits();
         }
 
         // Every "structurally custom" template (navy-contact.js, blush-
@@ -6538,15 +6548,17 @@
         // "Back" from the letter page/editor. Two situations are worth a
         // warning first, since leaving silently would lose something the
         // user probably didn't mean to lose:
-        //  1. Editing an existing case letter (picked a different template
-        //     and/or changed text) without tapping Save Changes yet — the
-        //     edit would just be dropped.
+        //  1. Editing an existing case letter and a template switch hasn't
+        //     been saved yet (text edits save themselves the moment the
+        //     editor is closed — see saveLetterChanges() — so this only
+        //     fires for an unsaved template choice).
         //  2. A normal (non-bypass) letter that was never saved to the case
         //     AND never actually downloaded this time it's open — leaving
         //     now means it's gone for good, nothing kept it anywhere.
-        // Neither case blocks leaving outright — both offer a quick way to
-        // fix it (Save Changes / Download / Save in my Case) plus Cancel to
-        // just stay put.
+        // Neither case blocks leaving outright — every button here (Save
+        // Changes / Download / Save in my Case / Cancel) leaves the page
+        // once pressed; Cancel simply does nothing first, so leaving means
+        // leaving the unsaved change or un-downloaded letter behind.
         function closeLetterResultPage() {
             const hasUnsavedCaseEdit = _editingCaseLetterId &&
                 (editorDirty || selectedLetterTemplateId !== _editingCaseLetterOriginalTemplateId);
@@ -6596,10 +6608,13 @@
         }
 
         // Generic 2-or-3-button "are you sure" dialog for closeLetterResultPage()
-        // above. None of its buttons navigate away by themselves — each just
-        // runs its action (or nothing, for Cancel) and dismisses the dialog,
-        // leaving the user on the letter page either way; they press back
-        // again once things are in the state they want.
+        // above.
+        // Every button here leaves the letter page once pressed — including
+        // Cancel, which means "I don't want to save/download this", not
+        // "stay here". The one exception is "Save in my Case": if that
+        // specific save fails (the case is full), there's nothing kept yet,
+        // so staying lets the user pick Download instead rather than losing
+        // the letter outright.
         function showLetterLeaveConfirm(title, message, buttons) {
             document.getElementById('letterLeaveConfirmTitle').textContent = title;
             document.getElementById('letterLeaveConfirmMsg').textContent = message;
@@ -6611,7 +6626,15 @@
                 btn.className = b.primary
                     ? 'w-full py-2.5 rounded-full font-bold text-sm text-white bg-indigo-600 hover:bg-indigo-700 transition-colors'
                     : 'w-full py-2.5 rounded-full font-semibold text-sm text-gray-600 bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300 transition-colors';
-                btn.onclick = () => { closeLetterLeaveConfirm(); if (b.onClick) b.onClick(); };
+                btn.onclick = async () => {
+                    closeLetterLeaveConfirm();
+                    let stay = false;
+                    if (b.onClick) {
+                        const result = await b.onClick();
+                        if (result === false) stay = true;
+                    }
+                    if (!stay) actuallyCloseLetterResultPage();
+                };
                 wrap.appendChild(btn);
             });
             document.getElementById('letterLeaveConfirmModal').classList.remove('hidden');
@@ -6755,9 +6778,15 @@
         fetchCustomLetterTemplates();
 
         async function downloadLetterAsPdf() {
-            // Editing an older saved case letter — this button now means
-            // "Save changes", not "Download" (see editCaseLetter()).
-            if (_editingCaseLetterId) { await saveLetterCaseEdits(); return; }
+            // Download now always actually downloads, including while
+            // editing an older saved case letter — a separate "Save Changes"
+            // button (see the .js-save-case-edits-btn markup) handles
+            // persisting a template switch back onto that letter; text
+            // edits already persist themselves the moment the editor is
+            // closed (see saveLetterChanges()). A paid case letter that's
+            // downloaded this way is marked 'downloaded' below exactly like
+            // any other letter, which is what makes it drop out of the case
+            // (the case's 'list' query only shows 'unpaid'/'paid' letters).
             if (!lastGeneratedLetterText && !lastGeneratedLetterHtml) { showMessage('error', 'No letter to download.'); return; }
             if (!(await ensureLetterDownloadable())) return;
             const doc = buildLetterPdfDoc(selectedLetterTemplateId);
@@ -7684,9 +7713,8 @@
                 editorDirty = false;
                 renderLetterTemplateStrip();
                 updateLetterPreview();
-                relabelDownloadButtons('Save Changes');
                 updateSaveToCaseButtonsVisibility();
-                showMessage('success', 'Editing your saved letter — pick a template or edit the text, then tap Save Changes.');
+                showMessage('success', 'Editing your saved letter — Download works as usual; tap Save Changes only if you switch templates.');
             } catch (e) { hideLoadingOverlay(); showMessage('error', 'Network error. Please try again.'); }
         }
 
@@ -7714,6 +7742,11 @@
                 if (!res.ok || !data.success) { showMessage('error', friendlyError(data.error, 'Could not save your changes.')); return; }
                 currentLetterId = letterId;
                 currentLetterPaid = !!data.paid;
+                // Whatever template this save just persisted is now the
+                // "original" to compare against — otherwise closeLetterResultPage()
+                // would keep thinking the template is unsaved even right
+                // after a successful save.
+                _editingCaseLetterOriginalTemplateId = selectedLetterTemplateId;
                 refreshLetterCase();
                 if (!currentLetterPaid) {
                     showLetterSavedModal(letterId, 'Your letter is updated in your case! Pay to download the updated version.');
@@ -7786,8 +7819,16 @@
         // mid-edit of an existing case letter either (_editingCaseLetterId
         // is also null, since that letter is already saved by definition).
         function updateSaveToCaseButtonsVisibility() {
-            const show = !!(lastGeneratedLetterText || lastGeneratedLetterHtml) && !currentLetterId && !_editingCaseLetterId;
-            document.querySelectorAll('.js-save-case-btn').forEach(btn => btn.classList.toggle('hidden', !show));
+            const hasLetter = !!(lastGeneratedLetterText || lastGeneratedLetterHtml);
+            // "Save" (to add a normal letter to the case for the first time)
+            // only makes sense when it isn't in the case yet at all.
+            const showSaveNew = hasLetter && !currentLetterId && !_editingCaseLetterId;
+            // "Save Changes" (persist a template switch onto an already-saved
+            // case letter — text edits persist themselves, see
+            // saveLetterChanges()) only makes sense while editing one.
+            const showSaveEdits = hasLetter && !!_editingCaseLetterId;
+            document.querySelectorAll('.js-save-case-btn').forEach(btn => btn.classList.toggle('hidden', !showSaveNew));
+            document.querySelectorAll('.js-save-case-edits-btn').forEach(btn => btn.classList.toggle('hidden', !showSaveEdits));
         }
 
         // Reached from the "Save" button shown next to Download for a normal
@@ -8603,6 +8644,7 @@
             <button onclick="saveNormalLetterToCase()" class="js-save-case-btn hidden flex-shrink-0 w-12 bg-gray-100 text-gray-600 rounded-full hover:bg-gray-200 transition-colors flex items-center justify-center dark:bg-gray-800 dark:text-gray-300" title="Save in your case" aria-label="Save in your case">
                 <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 012-2h10a2 2 0 012 2z"/></svg>
             </button>
+            <button onclick="saveLetterCaseEdits()" class="js-save-case-edits-btn hidden flex-shrink-0 px-4 bg-gray-100 text-gray-700 rounded-full text-sm font-semibold hover:bg-gray-200 transition-colors dark:bg-gray-800 dark:text-gray-300" title="Save the template switch">Save Changes</button>
         </div>
     </div>
 </div>
@@ -9204,6 +9246,7 @@
                                     <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 012-2h10a2 2 0 012 2z"/></svg>
                                     Save
                                 </button>
+                                <button onclick="saveLetterCaseEdits()" class="js-save-case-edits-btn hidden flex items-center gap-1.5 bg-gray-100 text-gray-700 py-2 px-5 rounded-full font-semibold hover:bg-gray-200 transition text-sm dark:bg-gray-800 dark:hover:bg-gray-700 dark:text-gray-200" title="Save the template switch">Save Changes</button>
                             </div>
                             <button onclick="resetToForm();dtShowLetterIdle()" class="text-xs text-gray-400 hover:text-indigo-600 transition dark:text-gray-500">← Generate another letter</button>
                         </div>
@@ -9667,6 +9710,7 @@
                                     <svg class="w-3 h-3 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 012-2h10a2 2 0 012 2z"/></svg>
                                     Save
                                 </button>
+                                <button onclick="saveLetterCaseEdits()" class="js-save-case-edits-btn hidden letter-action-btn bg-gray-100 text-gray-700 hover:bg-gray-200 flex-1 justify-center dark:bg-gray-800 dark:hover:bg-gray-700 dark:text-gray-200" title="Save the template switch">Save Changes</button>
                             </div>
                         </div>
                         <button onclick="resetToForm()" class="w-full mt-3 flex items-center justify-center gap-1 text-xs text-gray-400 hover:text-indigo-600 transition py-1 dark:text-gray-500">
