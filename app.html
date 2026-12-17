@@ -564,7 +564,10 @@
         let currentLetterPaid = true;     // true for a normal CT-billed letter (always downloadable)
         let _caseLetters = [];
         let _letterPriceBirr = 5;
+        let _caseCvs = [];
+        let _cvPriceBirr = 199;
         let _pendingLetterId = null;      // set while the payment sheet is open for a single-letter payment
+        let _pendingCvId = null;          // set while the payment sheet is open for a single-CV payment (see openCvPaymentPopup)
         let _editingCaseLetterId = null;  // set while editing an older saved case letter in the Letter-tab editor
         // The templateId the case letter actually had when editCaseLetter()
         // loaded it — compared against selectedLetterTemplateId in
@@ -1898,6 +1901,23 @@
             try {
                 if (new URLSearchParams(window.location.search).get('openTopup') === '1') {
                     setTimeout(() => { try { openUpgradeModal(); } catch (_) {} }, 50);
+                }
+            } catch (_) {}
+
+            // Deep link from cv.html's "pay or settle before you can continue"
+            // lock (?openCase=1&cvPay=<cvId>) — jump straight to the case,
+            // pre-opened to that CV's pay sheet, instead of making the user
+            // hunt for it.
+            try {
+                const dlParams = new URLSearchParams(window.location.search);
+                if (dlParams.get('openCase') === '1') {
+                    const cvPayId = dlParams.get('cvPay');
+                    setTimeout(() => {
+                        try {
+                            openCaseModal();
+                            if (cvPayId) openCvPaymentPopup(cvPayId);
+                        } catch (_) {}
+                    }, 50);
                 }
             } catch (_) {}
 
@@ -7372,6 +7392,7 @@
                 if (el) el.classList.add('hidden');
             });
             _pendingLetterId = null;
+            _pendingCvId = null;
         }
         let _pendingPaymentMethod = null;
         // Per-method "don't show again" flags (in-memory; reset on page refresh)
@@ -7400,7 +7421,7 @@
             document.getElementById('payMethodChoice').classList.add('hidden');
             ['payMethodTelebirr','payMethodCBE'].forEach(id => document.getElementById(id).classList.add('hidden'));
             const _pk = TOPUP_PACKS.find(p => p.id === _pendingPlanChoice);
-            const planLbl = _pendingLetterId ? `Letter download — send ${_letterPriceBirr} ETB` : (_pk ? `${_pk.label} — send ${_pk.price} ETB` : '—');
+            const planLbl = _pendingLetterId ? `Letter download — send ${_letterPriceBirr} ETB` : _pendingCvId ? `CV download — send ${_cvPriceBirr} ETB` : (_pk ? `${_pk.label} — send ${_pk.price} ETB` : '—');
             if (method === 'telebirr') {
                 document.getElementById('payMethodTelebirr').classList.remove('hidden');
                 document.getElementById('telebirrPlanChoiceLabel').textContent = planLbl;
@@ -7575,7 +7596,8 @@
                 return;
             }
             const letterIdForThisPayment = _pendingLetterId;
-            if (!_pendingPlanChoice && !letterIdForThisPayment) {
+            const cvIdForThisPayment     = _pendingCvId;
+            if (!_pendingPlanChoice && !letterIdForThisPayment && !cvIdForThisPayment) {
                 showMessage('error', 'Please choose a CT pack first.');
                 return;
             }
@@ -7589,6 +7611,13 @@
                         userId, sessionToken: localStorage.getItem('cv_sessionToken') || '',
                         amount: extracted.amount, senderName: extracted.senderName,
                         purpose: 'letter_single', letterId: letterIdForThisPayment,
+                        transactionId: extracted.transactionId, paymentMethod: method
+                    }
+                    : cvIdForThisPayment
+                    ? {
+                        userId, sessionToken: localStorage.getItem('cv_sessionToken') || '',
+                        amount: extracted.amount, senderName: extracted.senderName,
+                        purpose: 'cv_single', cvId: cvIdForThisPayment,
                         transactionId: extracted.transactionId, paymentMethod: method
                     }
                     : {
@@ -7609,6 +7638,9 @@
                     if (letterIdForThisPayment) {
                         refreshLetterCase();
                         showMessage('success', _pmtData.message || 'We received your payment. We review it soon — check the case icon, your letter will become downloadable once verified.');
+                    } else if (cvIdForThisPayment) {
+                        refreshLetterCase();
+                        showMessage('success', _pmtData.message || 'We received your payment. We review it soon — check the case icon, your CV will become downloadable once verified.');
                     } else {
                         hasPendingPayment = true;
                         renderBalanceDisplays();
@@ -7962,11 +7994,17 @@
             }, 780);
         }
 
-        function refreshLetterCaseFromData(data) {
+        function refreshLetterCaseFromData(data, cvData) {
             _caseLetters = data.letters || [];
             if (typeof data.letterPriceBirr === 'number') _letterPriceBirr = data.letterPriceBirr;
-            const unpaidCount = data.unpaidCount || 0;
-            const paidCount   = data.paidCount || 0;
+            let unpaidCount = data.unpaidCount || 0;
+            let paidCount   = data.paidCount || 0;
+            if (cvData && cvData.success) {
+                _caseCvs = cvData.cvs || [];
+                if (typeof cvData.cvPriceBirr === 'number') _cvPriceBirr = cvData.cvPriceBirr;
+                unpaidCount += cvData.unpaidCount || 0;
+                paidCount   += cvData.paidCount || 0;
+            }
             const fab = document.getElementById('caseFab');
             const ub  = document.getElementById('caseBadgeUnpaid');
             const pb  = document.getElementById('caseBadgePaid');
@@ -7986,25 +8024,61 @@
         async function refreshLetterCase() {
             if (!userId) return;
             try {
-                const res = await fetch('/.netlify/functions/manage-letters', {
-                    method: 'POST', headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ userId, sessionToken: getPw(), action: 'list' })
-                });
-                const data = await res.json();
-                if (data && data.success) refreshLetterCaseFromData(data);
+                const [res, cvRes] = await Promise.all([
+                    fetch('/.netlify/functions/manage-letters', {
+                        method: 'POST', headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ userId, sessionToken: getPw(), action: 'list' })
+                    }),
+                    fetch('/.netlify/functions/manage-cv-documents', {
+                        method: 'POST', headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ userId, sessionToken: getPw(), action: 'list' })
+                    }).catch(() => null)
+                ]);
+                const data   = await res.json();
+                const cvData = cvRes ? await cvRes.json().catch(() => null) : null;
+                if (data && data.success) refreshLetterCaseFromData(data, cvData);
             } catch (e) { /* case badge just stays as it was */ }
         }
 
         function renderCaseModal() {
             const body = document.getElementById('caseModalBody');
             if (!body) return;
-            if (!_caseLetters.length) {
-                body.innerHTML = '<p class="text-sm text-gray-400 text-center py-6">No saved letters right now.</p>';
+            if (!_caseLetters.length && !_caseCvs.length) {
+                body.innerHTML = '<p class="text-sm text-gray-400 text-center py-6">Nothing saved right now.</p>';
                 return;
             }
             const EDIT_ICON_SVG = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
             const TRASH_ICON_SVG = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>';
-            body.innerHTML = _caseLetters.map((l) => {
+            const cvRowsHtml = _caseCvs.map((c) => {
+                const nameLine = `<p style="font-weight:700;font-size:0.85rem;color:${c.status === 'paid' ? '#1d4ed8' : '#b91c1c'};">${escapeHtmlJob(c.cvName || 'My_CV')}</p>`;
+                const typeLine = `<p style="font-size:0.72rem;color:#6b7280;margin-top:1px;">CV</p>`;
+                if (c.status === 'paid') {
+                    const removeBtn = `<button onclick="removeCaseCv('${c.cvId}')" title="Remove" style="width:34px;height:34px;flex-shrink:0;border-radius:999px;border:1.5px solid #fecaca;background:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;color:#b91c1c;">${TRASH_ICON_SVG}</button>`;
+                    return `<div style="border:1px solid #bfdbfe;background:#eff6ff;border-radius:12px;padding:12px 14px;">
+                        ${nameLine}
+                        ${typeLine}
+                        <div class="flex gap-2 mt-2">
+                            <button onclick="attemptCaseCvDownload('${c.cvId}')" style="flex:1;background:#2563eb;color:#fff;font-weight:700;font-size:0.75rem;padding:7px 0;border-radius:999px;border:none;cursor:pointer;">⬇ Download</button>
+                            ${removeBtn}
+                        </div>
+                    </div>`;
+                }
+                let actionHtml;
+                if (c.hasPendingPayment) {
+                    actionHtml = `<p style="font-size:0.72rem;color:#92400e;margin-top:6px;">Payment under review — we'll notify you once it's verified.</p>` +
+                        (c.pendingCanReport ? `<button onclick="reportCvPayment('${c.cvId}')" style="margin-top:6px;font-size:0.72rem;font-weight:700;color:#b45309;text-decoration:underline;background:none;border:none;cursor:pointer;padding:0;">Report — not resolved after 30 min</button>` : '');
+                } else {
+                    actionHtml = `<div class="flex gap-2 mt-2">
+                        <button onclick="attemptCaseCvDownload('${c.cvId}')" style="flex:1;background:#111827;color:#fff;font-weight:700;font-size:0.75rem;padding:7px 0;border-radius:999px;border:none;cursor:pointer;">⬇ Download</button>
+                    </div>`;
+                }
+                return `<div style="border:1px solid #fecaca;background:#fef2f2;border-radius:12px;padding:12px 14px;">
+                    ${nameLine}
+                    ${typeLine}
+                    ${actionHtml}
+                </div>`;
+            }).join('');
+            const letterRowsHtml = _caseLetters.map((l) => {
                 const nameLine = `<p style="font-weight:700;font-size:0.85rem;color:${l.status === 'paid' ? '#1d4ed8' : '#b91c1c'};">${escapeHtmlJob(l.letterName || 'My_Letter')}</p>`;
                 const companyLine = `<p style="font-size:0.72rem;color:#6b7280;margin-top:1px;">${l.companyName ? escapeHtmlJob(l.companyName) : 'Company not detected'}</p>`;
                 const editBtn = `<button onclick="editCaseLetter('${l.letterId}')" title="Edit" style="width:34px;height:34px;flex-shrink:0;border-radius:999px;border:1.5px solid #e5e7eb;background:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;color:#374151;">${EDIT_ICON_SVG}</button>`;
@@ -8051,6 +8125,119 @@
                     ${actionHtml}
                 </div>`;
             }).join('');
+            body.innerHTML = cvRowsHtml + letterRowsHtml;
+        }
+
+        async function removeCaseCv(cvId) {
+            if (!confirm('Remove this CV from your case? This only removes it here — it won\'t affect your tokens or any payment you made.')) return;
+            try {
+                const res = await fetch('/.netlify/functions/manage-cv-documents', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ userId, sessionToken: getPw(), action: 'delete', cvId })
+                });
+                const data = await res.json();
+                if (res.ok && data.success) {
+                    _caseCvs = _caseCvs.filter(c => c.cvId !== cvId);
+                    renderCaseModal();
+                    refreshLetterCase();
+                } else {
+                    showMessage('error', friendlyError(data.error, 'Could not remove this CV.'));
+                }
+            } catch (e) { showMessage('error', 'Network error. Please try again.'); }
+        }
+
+        // Re-verifies payment status server-side before producing anything —
+        // same pattern as attemptCaseDownload() for letters — so a stale
+        // client-side case list can never let an unpaid CV be downloaded.
+        async function attemptCaseCvDownload(cvId) {
+            try {
+                const res = await fetch('/.netlify/functions/manage-cv-documents', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ userId, sessionToken: getPw(), action: 'get', cvId })
+                });
+                const data = await res.json();
+                if (res.ok && data.success && data.status === 'paid' && data.pdfBase64) {
+                    const byteChars = atob(data.pdfBase64);
+                    const byteNumbers = new Array(byteChars.length);
+                    for (let i = 0; i < byteChars.length; i++) byteNumbers[i] = byteChars.charCodeAt(i);
+                    const blob = new Blob([new Uint8Array(byteNumbers)], { type: 'application/pdf' });
+                    const url = URL.createObjectURL(blob);
+                    const a = Object.assign(document.createElement('a'), { href: url, download: data.filename || 'CV_Final.pdf' });
+                    document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
+                    return;
+                }
+            } catch (e) { /* fall through to the pay popup below */ }
+            showCvSavedModal(cvId);
+        }
+
+        async function reportCvPayment(cvId) {
+            const cv = _caseCvs.find(c => c.cvId === cvId);
+            if (!cv || !cv.pendingId) return;
+            try {
+                const res = await fetch('/.netlify/functions/payment-report', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ userId, sessionToken: getPw(), pendingId: cv.pendingId })
+                });
+                const data = await res.json();
+                if (res.ok && data.success) { showMessage('success', data.message || 'Reported — our team will review it.'); refreshLetterCase(); }
+                else { showMessage('error', friendlyError(data.error, 'Could not submit report.')); }
+            } catch (e) { showMessage('error', 'Network error. Please try again.'); }
+        }
+
+        // ── "Your CV is saved" popup — reuses the letter one's markup/tabs,
+        // just pointed at the CV single-payment flow instead.
+        function showCvSavedModal(cvId, customMessage) {
+            _lsLetterId = null; _pendingCvId = null;
+            _lsCvId = cvId; _lsTier = 'individual'; _lsPackId = null;
+            setLetterSavedTab('single');
+            const msgEl = document.getElementById('letterSavedModalMsg');
+            if (msgEl) {
+                msgEl.textContent = customMessage || `Don't worry, your CV is saved! You can pay ${_cvPriceBirr} birr to download it, or pay once in a package to use it for future CVs and letters too — it's discounted and helps you in the future.`;
+            }
+            document.getElementById('letterSavedModal').classList.remove('hidden');
+            document.getElementById('letterSavedModal').style.zIndex = '10050';
+        }
+
+        async function openCvPaymentPopup(cvId) {
+            _pendingPlanChoice = null;
+            _pendingLetterId = null;
+            _pendingCvId = cvId;
+            closeAccountDrawer();
+            const overlay = document.getElementById('paymentPopupOverlay');
+            const sheet   = document.getElementById('paymentPopupSheet');
+            const bg      = document.getElementById('paymentPopupBg');
+            const drag    = document.getElementById('paymentDragBar');
+            const isDesktop = window.innerWidth >= 768;
+            if (isDesktop) {
+                sheet.style.cssText = 'position:absolute;top:0;right:0;bottom:0;width:400px;border-radius:0;overflow-y:auto;transform:translateX(100%);transition:transform 0.3s ease-out;padding:24px;';
+                bg.style.cssText = 'display:none;';
+                if (drag) drag.style.display = 'none';
+            } else {
+                sheet.style.cssText = 'position:absolute;bottom:0;left:0;right:0;border-radius:24px 24px 0 0;transform:translateY(100%);transition:transform 0.3s ease-out;padding:24px 24px 32px;max-height:90vh;overflow-y:auto;';
+                bg.style.cssText = '';
+                if (drag) drag.style.display = '';
+            }
+            overlay.classList.remove('hidden');
+            requestAnimationFrame(() => {
+                requestAnimationFrame(() => {
+                    sheet.style.transform = isDesktop ? 'translateX(0)' : 'translateY(0)';
+                });
+            });
+            paymentPopupVisible = true;
+            localStorage.setItem('cv_popupOpen', 'payment');
+
+            let hasPendingCvPayment = false;
+            try {
+                const res = await fetch('/.netlify/functions/process-payment', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ userId, checkOnly: true, purpose: 'cv_single', cvId })
+                });
+                const data = await res.json();
+                hasPendingCvPayment = !!(data && data.hasPending);
+            } catch (e) { hasPendingCvPayment = false; }
+
+            if (hasPendingCvPayment) showPendingPaymentNotice();
+            else showPaymentMethodChoice();
         }
 
         async function removeCaseLetter(letterId) {
@@ -8096,10 +8283,10 @@
 
         // ── "Your letter is saved" popup — shown right after a 0-CT bypass
         // generation, and reachable again from the case modal's Pay button ───
-        let _lsLetterId = null, _lsTier = 'individual', _lsPackId = null;
+        let _lsLetterId = null, _lsCvId = null, _lsTier = 'individual', _lsPackId = null;
 
         function showLetterSavedModal(letterId, customMessage) {
-            _lsLetterId = letterId; _lsTier = 'individual'; _lsPackId = null;
+            _lsLetterId = letterId; _lsCvId = null; _lsTier = 'individual'; _lsPackId = null;
             setLetterSavedTab('single');
             const msgEl = document.getElementById('letterSavedModalMsg');
             if (msgEl) {
@@ -8150,6 +8337,12 @@
             else { btn.disabled = true; btn.style.opacity = '0.5'; btn.style.cursor = 'not-allowed'; btn.textContent = 'Select a package'; }
         }
         function proceedLetterSingle() {
+            if (_lsCvId) {
+                const id = _lsCvId;
+                closeLetterSavedModal();
+                openCvPaymentPopup(id);
+                return;
+            }
             const id = _lsLetterId;
             closeLetterSavedModal();
             openLetterPaymentPopup(id);

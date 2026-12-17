@@ -306,7 +306,9 @@ function resolveTemplate(templateId) {
 }
 const pdfParse = require('pdf-parse');
 const mammoth  = require('mammoth');
-const { sendPdfDocument } = require('./lib/telegram-send');
+const {
+  MAX_UNPAID_CVS, countUnpaidCvs, getCvDocumentForSession, upsertCvDocument
+} = require('./lib/cv-documents');
 
 const {
   callAI, getDb, authenticate, assertCanStart,
@@ -994,7 +996,7 @@ async function recallOriginalDocument(db, userId, sessionId) {
   };
 }
 
-async function callTool(name, args, latestPhotoBase64, templateId, userId, db, sessionId) {
+async function callTool(name, args, latestPhotoBase64, templateId, userId, db, sessionId, cvBypassActive) {
   try {
     const template = resolveTemplate(templateId).mod;
     if (name === 'request_photo_upload') {
@@ -1027,13 +1029,25 @@ async function callTool(name, args, latestPhotoBase64, templateId, userId, db, s
     if (name === 'finalize_pdf') {
       const buf = await template.render(withPhoto(args.content, latestPhotoBase64));
       const filename = cvFilenameForContent(args.content);
-      const caption = 'Your CV 🎉';
+      const pdfBase64 = buf.toString('base64');
 
-      // The actual delivery path — see the FIX note at the top of this file.
-      const tgResult = await sendPdfDocument({ userId, fileBuffer: buf, filename, caption });
-      if (!tgResult.ok) console.error('cv-chat: failed to deliver PDF via Telegram:', tgResult.error);
+      // Pay-per-CV: the PDF is no longer auto-sent to the Telegram bot on
+      // every finalize/re-render — it's shown in-chat instead (cv.html),
+      // same as a letter's result page, with the user tapping Download
+      // themselves. One cv_documents record per session (see
+      // lib/cv-documents.js): the first finalize_pdf call for a session
+      // creates it ('unpaid' if this build is running under the 0-CT
+      // bypass, 'paid' immediately if real CT covered it); every later
+      // finalize_pdf call for the same session (an edit) only ever updates
+      // its content/PDF, never its status — that's what makes "pay once,
+      // edit freely afterward (CT permitting)" work.
+      const { status } = await upsertCvDocument(db, userId, sessionId, {
+        pdfBase64, templateId, contentJson: args.content,
+        fullName: (args.content && args.content.name) || null,
+        filename, startedUnpaid: !!cvBypassActive
+      });
 
-      return { ok: true, pdfBase64: buf.toString('base64'), kind: 'final', telegramDelivered: tgResult.ok };
+      return { ok: true, pdfBase64, kind: 'final', status, cvLocked: status === 'unpaid' };
     }
     return { ok: false, error: 'Unknown tool: ' + name };
   } catch (e) {
@@ -1274,11 +1288,44 @@ async function runTurn(event, emitPhase, handlerStarted) {
   // 0-balance gate only (any balance above 0 may start a turn) — see the
   // BILLING note at the top of this file for why this feature can't hold
   // results back the way the single-call AI functions do.
-  let db, user;
+  //
+  // CV pay-per-document gate (see lib/cv-documents.js for the full model):
+  // 1. If this user has ANY unpaid CV anywhere (cap is MAX_UNPAID_CVS=1), no
+  //    cv-chat turn proceeds at all — not in a different session, and not
+  //    even in the very session that produced it (an edit request there is
+  //    blocked exactly like trying to download it would be). The only way
+  //    forward is paying for or settling that one CV from the case UI.
+  // 2. Otherwise, if balance is 0 AND this session hasn't already produced
+  //    a CV (no cv_documents doc for this sessionId yet), the turn is let
+  //    through for free — a one-time full build bypass, mirroring the
+  //    letter generator's 0-CT bypass. finalize_pdf (below) records that
+  //    this session's resulting CV started life unpaid.
+  // 3. If this session's CV already exists and is 'paid', there is no more
+  //    bypass available for it — a later low-balance turn hits the normal
+  //    assertCanStart block below like any other feature. This is the
+  //    explicit, confirmed design choice: paying once unlocks download
+  //    forever, but further AI edit work always needs real CT.
+  let db, user, cvBypassActive = false;
   try {
     db = await getDb();
     user = await authenticate(db, body.userId, sessionToken);
-    assertCanStart(user);
+
+    const unpaidCvCount = await countUnpaidCvs(db, body.userId);
+    if (unpaidCvCount >= MAX_UNPAID_CVS) {
+      const unpaidCv = await db.collection('cv_documents').findOne({ userId: body.userId, status: 'unpaid' });
+      throw new AIError(402,
+        'You have a CV waiting to be paid for before you can continue. Open your case to pay or settle it with a top-up, then come back here.',
+        { code: 'UNPAID_CV_PENDING', topUp: false, cvLocked: true, unpaidCvId: unpaidCv ? unpaidCv._id : null }
+      );
+    }
+
+    try {
+      assertCanStart(user);
+    } catch (startErr) {
+      const myCvDoc = await getCvDocumentForSession(db, body.userId, sessionId);
+      if (myCvDoc && myCvDoc.status === 'paid') throw startErr; // no bypass left for this session — rule #3 above
+      cvBypassActive = true; // rule #2 — let this 0-CT turn through for free
+    }
   } catch (e) {
     return errorResponse(e, 'Something went wrong. Please try again.');
   }
@@ -1459,6 +1506,13 @@ async function runTurn(event, emitPhase, handlerStarted) {
 
   let finalPdfBase64 = null;
   let telegramDelivered = null; // null = no PDF rendered this turn; true/false once one is
+  // Pay-per-CV fields (see lib/cv-documents.js): cvStatus/cvLocked are only
+  // ever set this turn if finalize_pdf actually ran — cvId is always the
+  // session's own id, since a CV document (once it exists) is keyed 1:1 by
+  // sessionId regardless of whether this particular turn touched it.
+  let cvStatus = null;
+  let cvLocked = false;
+  const cvId = sessionId;
   // awaitingPhoto is no longer tracked as a one-shot flag here — it's
   // recomputed fresh from the full `messages` history at each response point
   // below via computeAwaitingPhoto(messages), which is robust across
@@ -1484,7 +1538,7 @@ async function runTurn(event, emitPhase, handlerStarted) {
         success: true,
         reply: "That took a bit long to process on this end — nothing was lost.",
         needsContinue: true, // tells cv.html to show a "Continue" button instead of treating this as a normal finished reply
-        messages, finalPdfBase64, telegramDelivered, awaitingPhoto: computeAwaitingPhoto(messages),
+        messages, finalPdfBase64, cvStatus, cvLocked, cvId, awaitingPhoto: computeAwaitingPhoto(messages),
         tokensUsed: usedCost, tokenBalance, unreadFiles
       })
     };
@@ -1507,7 +1561,7 @@ async function runTurn(event, emitPhase, handlerStarted) {
             success: true,
             reply: "I've made some progress, but didn't finish this step.",
             needsContinue: true, // tells cv.html to show a "Continue" button instead of treating this as a normal finished reply
-            messages, finalPdfBase64, telegramDelivered, awaitingPhoto: computeAwaitingPhoto(messages),
+            messages, finalPdfBase64, cvStatus, cvLocked, cvId, awaitingPhoto: computeAwaitingPhoto(messages),
             tokensUsed: usedCost, tokenBalance, unreadFiles
           })
         };
@@ -1538,7 +1592,7 @@ async function runTurn(event, emitPhase, handlerStarted) {
             success: true,
             reply: "That took a bit long to process on this end — nothing was lost.",
             needsContinue: true,
-            messages, finalPdfBase64, telegramDelivered, awaitingPhoto: computeAwaitingPhoto(messages),
+            messages, finalPdfBase64, cvStatus, cvLocked, cvId, awaitingPhoto: computeAwaitingPhoto(messages),
             tokensUsed: usedCost, tokenBalance, unreadFiles
           })
         };
@@ -1587,7 +1641,7 @@ async function runTurn(event, emitPhase, handlerStarted) {
         const tokenBalance = await chargeOnce();
         return {
           statusCode: 200,
-          body: JSON.stringify({ success: true, reply: replyText, messages, finalPdfBase64, telegramDelivered, awaitingPhoto: computeAwaitingPhoto(messages), tokensUsed: usedCost, tokenBalance, unreadFiles })
+          body: JSON.stringify({ success: true, reply: replyText, messages, finalPdfBase64, cvStatus, cvLocked, cvId, awaitingPhoto: computeAwaitingPhoto(messages), tokensUsed: usedCost, tokenBalance, unreadFiles })
         };
       }
 
@@ -1598,7 +1652,7 @@ async function runTurn(event, emitPhase, handlerStarted) {
         const tokenBalance = await chargeOnce();
         return {
           statusCode: 200,
-          body: JSON.stringify({ success: true, reply: msg.content, messages, finalPdfBase64, telegramDelivered, awaitingPhoto: computeAwaitingPhoto(messages), tokensUsed: usedCost, tokenBalance, unreadFiles })
+          body: JSON.stringify({ success: true, reply: msg.content, messages, finalPdfBase64, cvStatus, cvLocked, cvId, awaitingPhoto: computeAwaitingPhoto(messages), tokensUsed: usedCost, tokenBalance, unreadFiles })
         };
       }
 
@@ -1618,7 +1672,7 @@ async function runTurn(event, emitPhase, handlerStarted) {
         else if (tc.function.name === 'polish_review_text') emitPhase('polishing');
         else if (tc.function.name === 'finalize_pdf') emitPhase('presenting_file');
 
-        const toolResult = await callTool(tc.function.name, args, template.mod.noPhoto ? null : photoBase64, templateId, body.userId, db, sessionId);
+        const toolResult = await callTool(tc.function.name, args, template.mod.noPhoto ? null : photoBase64, templateId, body.userId, db, sessionId, cvBypassActive);
 
         // polish_review_text makes its own billed AI call (Claude 5.5 Sonnet)
         // — add its real cost/usage to this turn's running totals, same as
@@ -1632,12 +1686,18 @@ async function runTurn(event, emitPhase, handlerStarted) {
         let toolContent;
         if (toolResult && toolResult.pdfBase64) {
           finalPdfBase64 = toolResult.pdfBase64;
-          telegramDelivered = !!toolResult.telegramDelivered;
+          cvStatus = toolResult.status || null;
+          cvLocked = !!toolResult.cvLocked;
           // Don't send the full PDF back into the model's context — just
-          // confirm success, to avoid burning tokens on binary data.
-          const deliveryNote = toolResult.telegramDelivered
-            ? "It has already been sent to the user as a file in this Telegram chat — do not re-describe the raw PDF, just comment on it conversationally and tell them to check the chat for the file."
-            : "The file could NOT be delivered to the user's Telegram chat automatically (Telegram may not be linked yet). Let the user know their CV was generated but couldn't be delivered, and suggest they link their Telegram account with the bot, then ask you to render again.";
+          // confirm success, to avoid burning tokens on binary data. The PDF
+          // is now shown in-chat (cv.html renders it like a letter's result
+          // card) with a manual Download button, not auto-delivered anywhere
+          // — so the model just needs to know whether it's locked behind
+          // payment, to talk about it accurately rather than telling the
+          // user to "download" something they can't yet.
+          const deliveryNote = toolResult.cvLocked
+            ? "The CV is shown to the user in this chat, but it's locked behind payment for now (they're building it for free because their CT balance was 0) — do not say it was downloaded or sent anywhere; tell them it's ready to view and they can pay or settle it to unlock the download, from the button shown with it."
+            : "The CV is shown to the user in this chat with a Download button right there — do not say it was sent anywhere else, just confirm it's ready.";
           toolContent = JSON.stringify({ ok: toolResult.ok, kind: toolResult.kind, message: toolResult.ok ? deliveryNote : toolResult.error });
         } else {
           toolContent = JSON.stringify(toolResult);
@@ -1650,7 +1710,7 @@ async function runTurn(event, emitPhase, handlerStarted) {
     const tokenBalance = await chargeOnce();
     return {
       statusCode: 200,
-      body: JSON.stringify({ success: true, reply: "I've done several steps in a row — let me know if you'd like me to continue.", messages, finalPdfBase64, telegramDelivered, awaitingPhoto: computeAwaitingPhoto(messages), tokensUsed: usedCost, tokenBalance, unreadFiles })
+      body: JSON.stringify({ success: true, reply: "I've done several steps in a row — let me know if you'd like me to continue.", messages, finalPdfBase64, cvStatus, cvLocked, cvId, awaitingPhoto: computeAwaitingPhoto(messages), tokensUsed: usedCost, tokenBalance, unreadFiles })
     };
 
   } catch (error) {

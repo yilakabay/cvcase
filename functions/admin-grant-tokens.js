@@ -13,6 +13,7 @@ const { MongoClient } = require('mongodb');
 const crypto = require('crypto');
 const { formatCT } = require('./lib/packs');
 const { settleUnpaidLettersViaTokens } = require('./lib/letters');
+const { settleUnpaidCvsViaTokens } = require('./lib/cv-documents');
 
 const uri    = process.env.MONGODB_URI;
 const client = new MongoClient(uri, { maxPoolSize: 10, minPoolSize: 1, maxIdleTimeMS: 30000 });
@@ -89,6 +90,19 @@ exports.handler = async (event, context) => {
           id: crypto.randomUUID(), read: false, type: 'letters_settled_via_tokens',
           letterCount: settlement.count, ctDeducted: settlement.ctDeducted,
           lettersStillUnpaid: settlement.lettersStillUnpaid, ctNeededForNext: settlement.ctNeededForNext,
+          resolvedBy: 'admin_grant', createdAt: new Date()
+        } } });
+      }
+
+      // Same for an unpaid CV built under the 0-CT bypass.
+      const cvSettlement = await settleUnpaidCvsViaTokens(db, userId, tokens);
+      if (cvSettlement.ctDeducted > 0) {
+        await usersCol.updateOne({ phoneNumber: userId }, { $inc: { tokens: -cvSettlement.ctDeducted } });
+        newBalance = Math.max(0, newBalance - cvSettlement.ctDeducted);
+        await usersCol.updateOne({ phoneNumber: userId }, { $push: { notifications: {
+          id: crypto.randomUUID(), read: false, type: 'cvs_settled_via_tokens',
+          cvCount: cvSettlement.count, ctDeducted: cvSettlement.ctDeducted,
+          cvsStillUnpaid: cvSettlement.cvsStillUnpaid, ctNeededForNext: cvSettlement.ctNeededForNext,
           resolvedBy: 'admin_grant', createdAt: new Date()
         } } });
       }

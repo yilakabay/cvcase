@@ -775,6 +775,66 @@
     return safe;
   }
 
+  // ── Pay-per-CV global lock banner ──────────────────────────────────────
+  // Shown whenever this user has one unpaid CV anywhere (see
+  // cv-chat.mjs's pre-flight check) — blocks the composer entirely, in any
+  // session, including the very session that produced the unpaid CV, until
+  // it's paid or settled from the case (app.html). Idempotent: calling it
+  // again just refreshes the existing banner instead of stacking a second
+  // one.
+  function showUnpaidCvBanner(message, unpaidCvId) {
+    const composer = document.getElementById('composerInput');
+    const sendBtn  = document.getElementById('sendBtn');
+    if (composer) { composer.disabled = true; composer.placeholder = 'Pay for your CV to continue…'; }
+    if (sendBtn) sendBtn.disabled = true;
+
+    let banner = document.getElementById('unpaidCvBanner');
+    if (!banner) {
+      banner = document.createElement('div');
+      banner.id = 'unpaidCvBanner';
+      banner.className = 'mx-3 mb-2 rounded-2xl border border-red-200 bg-red-50 dark:bg-red-950 dark:border-red-900 px-4 py-3 text-sm';
+      const composerWrap = composer ? composer.closest('.flex, form') || composer.parentElement : null;
+      if (composerWrap && composerWrap.parentElement) {
+        composerWrap.parentElement.insertBefore(banner, composerWrap);
+      } else {
+        document.body.appendChild(banner);
+      }
+    }
+    const payHref = 'app.html?openCase=1' + (unpaidCvId ? ('&cvPay=' + encodeURIComponent(unpaidCvId)) : '');
+    banner.innerHTML = `
+      <p class="text-red-700 dark:text-red-300 mb-2">${(message || 'You have a CV waiting to be paid for before you can continue.').replace(/</g, '&lt;')}</p>
+      <a href="${payHref}" class="inline-block text-xs font-bold text-white bg-red-600 px-4 py-2 rounded-full hover:bg-red-700">Pay or settle now</a>
+    `;
+  }
+
+  function hideUnpaidCvBanner() {
+    const composer = document.getElementById('composerInput');
+    const sendBtn  = document.getElementById('sendBtn');
+    if (composer) { composer.disabled = false; composer.placeholder = 'Message CVcase…'; }
+    if (sendBtn) sendBtn.disabled = false;
+    const banner = document.getElementById('unpaidCvBanner');
+    if (banner) banner.remove();
+  }
+
+  // Checked once right after the chat page is ready (and again whenever the
+  // user comes back to this tab), so the lock shows up immediately rather
+  // than only after they try to send a message and get blocked.
+  async function checkUnpaidCvLockOnLoad() {
+    try {
+      const res = await fetch('/.netlify/functions/manage-cv-documents', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: currentUserId, sessionToken: localStorage.getItem('cv_sessionToken') || '', action: 'list' })
+      });
+      const data = await res.json();
+      if (data && data.success && data.unpaidCount > 0) {
+        const unpaid = (data.cvs || []).find(c => c.status === 'unpaid');
+        showUnpaidCvBanner('You have a CV waiting to be paid for before you can continue. Open your case to pay or settle it with a top-up, then come back here.', unpaid ? unpaid.cvId : null);
+      } else {
+        hideUnpaidCvBanner();
+      }
+    } catch (e) { /* network hiccup — not fatal, the composer stays enabled and the server still enforces the lock on send */ }
+  }
+
   function addBubble(role, text, files, recordToSession, overrideTs) {
     if (recordToSession === undefined) recordToSession = true;
     const log = document.getElementById('chatLog');
@@ -1740,7 +1800,15 @@
       }
 
       let replyWrap;
-      if (status === 402) {
+      if (status === 402 && data && data.cvLocked) {
+        // This user already has one unpaid CV sitting in their case — every
+        // cv-chat turn is blocked (any session, including this exact one)
+        // until it's paid or settled, per the product rule in cv-chat.mjs's
+        // pre-flight check. Show a dedicated blocking banner with a
+        // straight line to pay it, instead of the generic low-CT message.
+        showUnpaidCvBanner(data.error, data.unpaidCvId);
+        return;
+      } else if (status === 402) {
         replyWrap = addBubble('assistant', "You don't have enough CT to continue. Please top up in the CVcase app (Account → Top Up CT), then tap retry on your message.");
         try { cvMaybeAutoPromptTopup(); } catch (e) {}
       } else if (!ok || !data.success) {
@@ -1769,7 +1837,7 @@
           // proper wrap-up text hasn't been written yet — that generic
           // "I've made some progress" text goes on the Continue box below
           // instead, so it isn't shown twice.
-          pdfWrap = addPdfBubble(base64, filename, undefined, undefined, data.needsContinue ? '' : (data.reply || ''));
+          pdfWrap = addPdfBubble(base64, filename, undefined, undefined, data.needsContinue ? '' : (data.reply || ''), data.cvLocked, data.cvId);
         }
 
         // Whichever card the EVENTUAL closing text should land on, once it's
@@ -2242,7 +2310,7 @@
     });
   }
 
-  function addPdfBubble(base64, filename, recordToSession, overrideTs, noteText) {
+  function addPdfBubble(base64, filename, recordToSession, overrideTs, noteText, cvLocked, cvId) {
     if (recordToSession === undefined) recordToSession = true;
     const log = document.getElementById('chatLog');
     const now = overrideTs || Date.now();
@@ -2281,25 +2349,29 @@
 
     const actions = document.createElement('div');
     actions.className = 'flex items-center gap-2 flex-shrink-0';
+    // Viewing the CV in the browser's own PDF viewer is always allowed, paid
+    // or not — same as a letter's template preview. Only the actual
+    // Download action is gated behind payment, per the pay-per-CV model
+    // (see lib/cv-documents.js and cv-chat.mjs's finalize_pdf handling).
     const openBtn = document.createElement('a');
     openBtn.href = url; openBtn.target = '_blank';
     openBtn.className = 'text-xs font-bold text-indigo-600 px-3 py-1.5 rounded-full border border-indigo-200 hover:bg-indigo-50 dark:hover:bg-gray-700';
     openBtn.textContent = 'Open';
-    const dlBtn = document.createElement('a');
-    dlBtn.href = url; dlBtn.setAttribute('download', filename);
-    dlBtn.className = 'text-xs font-bold text-white bg-indigo-600 px-3 py-1.5 rounded-full hover:bg-indigo-700';
-    dlBtn.textContent = 'Download';
     actions.appendChild(openBtn);
+
+    const dlBtn = document.createElement('a');
+    if (cvLocked) {
+      dlBtn.href = 'app.html?openCase=1' + (cvId ? ('&cvPay=' + encodeURIComponent(cvId)) : '');
+      dlBtn.className = 'text-xs font-bold text-white bg-amber-600 px-3 py-1.5 rounded-full hover:bg-amber-700';
+      dlBtn.textContent = 'Pay to download';
+    } else {
+      dlBtn.href = url; dlBtn.setAttribute('download', filename);
+      dlBtn.className = 'text-xs font-bold text-white bg-indigo-600 px-3 py-1.5 rounded-full hover:bg-indigo-700';
+      dlBtn.textContent = 'Download';
+    }
     actions.appendChild(dlBtn);
     card.appendChild(actions);
     wrap.appendChild(card);
-
-    // Telegram's in-app browser often can't open the blob: link above — see
-    // appendTelegramNotice(). Appended right after the card and BEFORE the
-    // timestamp/action row below, so the timestamp reads as the end of the
-    // whole message (card + notice together) rather than sitting between
-    // them and making the notice look like a separate message that follows.
-    appendTelegramNotice(wrap);
 
     const ts = document.createElement('div');
     ts.className = 'msg-timestamp text-[11px] text-gray-400 mt-1 ml-0.5';
@@ -2322,7 +2394,7 @@
 
     let entryRef = null;
     if (recordToSession && currentSession) {
-      entryRef = { role: 'pdf', text: noteText || '', ts, pdfMeta: { base64, filename } };
+      entryRef = { role: 'pdf', text: noteText || '', ts, pdfMeta: { base64, filename, cvLocked: !!cvLocked, cvId: cvId || null } };
       currentSession.displayLog.push(entryRef);
       currentSession.updatedAt = now;
       saveSessionToServer(); // fire-and-forget — the card is already showing on screen either way
@@ -2992,7 +3064,14 @@
       currentSession.displayLog.forEach(entry => {
         if (entry.role === 'pdf' && entry.pdfMeta) {
           if (entry.pdfMeta.base64) {
-            lastPdfWrap = addPdfBubble(entry.pdfMeta.base64, entry.pdfMeta.filename, false, entry.ts, entry.text);
+            // cvLocked reflects payment status as of when this card was first
+            // shown; if the user pays later and reopens this session, the
+            // Pay-to-download button will briefly still show here until the
+            // page is refreshed, since this is a replay of saved history and
+            // not a live re-check. Downloading itself still always re-verifies
+            // the real status server-side (manage-cv-documents 'get'), so this
+            // can't let an unpaid CV slip out unpaid either way.
+            lastPdfWrap = addPdfBubble(entry.pdfMeta.base64, entry.pdfMeta.filename, false, entry.ts, entry.text, entry.pdfMeta.cvLocked, entry.pdfMeta.cvId);
           } else {
             // This CV was pruned server-side to keep storage bounded (only the
             // most recent few PDFs per chat keep their bytes — see
@@ -3067,6 +3146,7 @@
       showGreetingHome(); // now reveal it, already correct
     })();
     fetchSessionList(); // populate the history sidebar quietly in the background
+    checkUnpaidCvLockOnLoad(); // the lock is global (any session), so this runs once here rather than per-session
   }
   fetchCustomCvTemplates(); // gallery-only cards posted via admin.html — see manage-cv-templates.js
 </script>

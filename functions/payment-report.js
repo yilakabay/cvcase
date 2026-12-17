@@ -28,6 +28,7 @@
 const { MongoClient, ObjectId } = require('mongodb');
 const { computeVerifyOutcome, creditTokens, resolvePack, BANK_FEE_TOLERANCE_ETB, FEE_TOLERANT_METHODS } = require('./lib/packs');
 const { LETTER_PRICE_BIRR, markLetterPaid, settleUnpaidLettersViaTokens } = require('./lib/letters');
+const { CV_PRICE_BIRR, markCvPaid, settleUnpaidCvsViaTokens } = require('./lib/cv-documents');
 const { checkSession } = require('./lib/session');
 const crypto = require('crypto');
 
@@ -107,8 +108,11 @@ exports.handler = async (event, context) => {
         senderName:  p.claimedSenderName,
         purpose:     p.purpose || 'topup',
         letterId:    p.letterId || null,
-        chosenPlan:  p.purpose === 'letter_single' ? null : ((resolvePack(p.chosenPlan) || {}).id || p.chosenPlan),
-        packLabel:   p.purpose === 'letter_single' ? 'Single letter download' : ((resolvePack(p.chosenPlan) || {}).label || String(p.chosenPlan || '')),
+        cvId:        p.cvId || null,
+        chosenPlan:  (p.purpose === 'letter_single' || p.purpose === 'cv_single') ? null : ((resolvePack(p.chosenPlan) || {}).id || p.chosenPlan),
+        packLabel:   p.purpose === 'letter_single' ? 'Single letter download'
+                   : p.purpose === 'cv_single' ? 'Single CV download'
+                   : ((resolvePack(p.chosenPlan) || {}).label || String(p.chosenPlan || '')),
         reportedAt:  p.reportedAt,
         submittedAt: p.submittedAt,
         tierLabel:   tierLabelForAge(p.reportedAt)
@@ -152,6 +156,24 @@ exports.handler = async (event, context) => {
         return { statusCode: 200, body: JSON.stringify({ success: true, userId: pending.userId, amount: pending.claimedAmount, letterId: pending.letterId }) };
       }
 
+      if (decision === 'verify' && pending.purpose === 'cv_single') {
+        const feeTolerance = FEE_TOLERANT_METHODS.includes(pending.paymentMethod) ? BANK_FEE_TOLERANCE_ETB : 0;
+        if (pending.claimedAmount < CV_PRICE_BIRR - feeTolerance) {
+          return { statusCode: 400, body: JSON.stringify({ error: `This amount does not cover the ${CV_PRICE_BIRR} birr CV price. Reject it instead.` }) };
+        }
+        const marked = await markCvPaid(db, pending.cvId, pending._id.toString());
+        await pendingCol.deleteOne({ _id: pending._id });
+        if (marked) {
+          await writeNotification(usersCol, pending.userId, {
+            type: 'cv_payment_verified',
+            cvId: pending.cvId,
+            amount: pending.claimedAmount,
+            resolvedBy: 'admin_report'
+          });
+        }
+        return { statusCode: 200, body: JSON.stringify({ success: true, userId: pending.userId, amount: pending.claimedAmount, cvId: pending.cvId }) };
+      }
+
       if (decision === 'verify') {
         const outcome = computeVerifyOutcome(pending.chosenPlan, pending.claimedAmount, pending.paymentMethod);
         if (!outcome.canVerify) {
@@ -170,6 +192,19 @@ exports.handler = async (event, context) => {
             ctDeducted: settlement.ctDeducted,
             lettersStillUnpaid: settlement.lettersStillUnpaid,
             ctNeededForNext: settlement.ctNeededForNext,
+            resolvedBy: 'admin_report'
+          });
+        }
+
+        const cvSettlement = await settleUnpaidCvsViaTokens(db, pending.userId, pack.tokens);
+        if (cvSettlement.ctDeducted > 0) {
+          await usersCol.updateOne({ phoneNumber: pending.userId }, { $inc: { tokens: -cvSettlement.ctDeducted } });
+          await writeNotification(usersCol, pending.userId, {
+            type: 'cvs_settled_via_tokens',
+            cvCount: cvSettlement.count,
+            ctDeducted: cvSettlement.ctDeducted,
+            cvsStillUnpaid: cvSettlement.cvsStillUnpaid,
+            ctNeededForNext: cvSettlement.ctNeededForNext,
             resolvedBy: 'admin_report'
           });
         }
@@ -223,10 +258,13 @@ exports.handler = async (event, context) => {
         await pendingCol.deleteOne({ _id: pending._id });
 
         await writeNotification(usersCol, pending.userId, {
-          type: pending.purpose === 'letter_single' ? 'letter_payment_rejected' : 'payment_rejected',
+          type: pending.purpose === 'letter_single' ? 'letter_payment_rejected'
+              : pending.purpose === 'cv_single' ? 'cv_payment_rejected'
+              : 'payment_rejected',
           amount: pending.claimedAmount,
           chosenPlan: pending.chosenPlan,
           letterId: pending.letterId || null,
+          cvId: pending.cvId || null,
           reason: trimmedReason,
           refundEligible: false,
           refundAmount: 0,

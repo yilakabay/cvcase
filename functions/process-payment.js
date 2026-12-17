@@ -38,6 +38,7 @@ const client = new MongoClient(uri, { maxPoolSize: 10, minPoolSize: 1, maxIdleTi
 
 const { resolvePack, formatCT, BANK_FEE_TOLERANCE_ETB, FEE_TOLERANT_METHODS } = require('./lib/packs');
 const { LETTER_PRICE_BIRR } = require('./lib/letters');
+const { CV_PRICE_BIRR } = require('./lib/cv-documents');
 const { tryMatchExistingSms } = require('./receive-sms');
 
 async function writeNotification(db, userId, notification) {
@@ -62,16 +63,19 @@ exports.handler = async (event, context) => {
   try { body = JSON.parse(event.body); }
   catch { return { statusCode: 400, body: JSON.stringify({ error: 'Invalid JSON' }) }; }
 
-  const { userId, sessionToken, amount, senderName, chosenPlan, transactionId, paymentMethod, checkOnly, purpose, letterId } = body;
-  // Every payment through this endpoint is either a CT top-up ('topup',
-  // the default — unchanged from before this field existed) or a single
-  // letter's LETTER_PRICE_BIRR payment ('letter_single', paired with a
-  // letterId — see lib/letters.js). Kept as the SAME pending_payments
-  // collection and the SAME SMS-auto-match / admin-review path as top-ups,
-  // just branched where the two genuinely differ (what's being verified
+  const { userId, sessionToken, amount, senderName, chosenPlan, transactionId, paymentMethod, checkOnly, purpose, letterId, cvId } = body;
+  // Every payment through this endpoint is either a CT top-up ('topup', the
+  // default — unchanged from before this field existed), a single letter's
+  // LETTER_PRICE_BIRR payment ('letter_single', paired with a letterId — see
+  // lib/letters.js), or a single CV's CV_PRICE_BIRR payment ('cv_single',
+  // paired with a cvId — see lib/cv-documents.js). All three share the SAME
+  // pending_payments collection and the SAME SMS-auto-match / admin-review
+  // path, just branched where they genuinely differ (what's being verified
   // against, and what happens once it is) — see receive-sms.js's
   // verifyPendingPayment and admin-verify.js's verify-one.
   const isLetterPayment = purpose === 'letter_single';
+  const isCvPayment     = purpose === 'cv_single';
+  const isSingleDocPayment = isLetterPayment || isCvPayment;
 
   if (!userId) {
     return { statusCode: 400, body: JSON.stringify({ error: 'userId is required.' }) };
@@ -91,14 +95,16 @@ exports.handler = async (event, context) => {
 
     // ── checkOnly mode — used by the app to decide whether to show the Report button ──
     if (checkOnly) {
-      // Scoped so a pending letter payment and a pending top-up never get
-      // confused for one another: the existing top-up polling UI (no
-      // letterId) only ever wants to hear about its own 'topup' pending,
-      // and the per-letter case/report UI (letterId present) only wants
-      // that one specific letter's pending payment.
+      // Scoped so a pending single-document payment (letter or CV) and a
+      // pending top-up never get confused for one another: the existing
+      // top-up polling UI (no letterId/cvId) only ever wants to hear about
+      // its own 'topup' pending, and the per-document case/report UI only
+      // wants that one specific document's pending payment.
       const query = isLetterPayment && letterId
         ? { userId, status: 'pending', purpose: 'letter_single', letterId }
-        : { userId, status: 'pending', purpose: { $ne: 'letter_single' } };
+        : isCvPayment && cvId
+        ? { userId, status: 'pending', purpose: 'cv_single', cvId }
+        : { userId, status: 'pending', purpose: { $nin: ['letter_single', 'cv_single'] } };
       const pending = await pendingCol.findOne(query);
       if (!pending) {
         return { statusCode: 200, body: JSON.stringify({ hasPending: false }) };
@@ -115,6 +121,7 @@ exports.handler = async (event, context) => {
           chosenPlan:      pending.chosenPlan,
           purpose:         pending.purpose || 'topup',
           letterId:        pending.letterId || null,
+          cvId:            pending.cvId || null,
           submittedAt:     pending.submittedAt,
           reported:        !!pending.reported,
           canReport:       ageMs >= THIRTY_MIN_MS && !pending.reported,
@@ -140,12 +147,14 @@ exports.handler = async (event, context) => {
     if (!trimmedSenderName && !trimmedTransactionId) {
       return { statusCode: 400, body: JSON.stringify({ error: 'Sender name or a transaction number is required.' }) };
     }
-    // ── Single-letter payment: a different "product" than a CT pack ──────────
+    // ── Single-document payment: a different "product" than a CT pack ───────
     // Same amount/duplicate/SMS-match machinery as a pack purchase, just
-    // priced at a flat LETTER_PRICE_BIRR instead of resolvePack(), and
-    // settling one `letters` doc instead of crediting tokens.
+    // priced at a flat LETTER_PRICE_BIRR/CV_PRICE_BIRR instead of
+    // resolvePack(), and settling one `letters`/`cv_documents` doc instead
+    // of crediting tokens.
     let chosenPack = null;
     let letterDoc  = null;
+    let cvDoc      = null;
     if (isLetterPayment) {
       if (!letterId) {
         return { statusCode: 400, body: JSON.stringify({ error: 'Missing letterId for a single-letter payment.' }) };
@@ -168,6 +177,24 @@ exports.handler = async (event, context) => {
           body: JSON.stringify({ error: `A letter download costs ${LETTER_PRICE_BIRR} birr. The amount entered is too low.` })
         };
       }
+    } else if (isCvPayment) {
+      if (!cvId) {
+        return { statusCode: 400, body: JSON.stringify({ error: 'Missing cvId for a single-CV payment.' }) };
+      }
+      cvDoc = await db.collection('cv_documents').findOne({ _id: cvId, userId });
+      if (!cvDoc) {
+        return { statusCode: 404, body: JSON.stringify({ error: 'CV not found.' }) };
+      }
+      if (cvDoc.status !== 'unpaid') {
+        return { statusCode: 400, body: JSON.stringify({ error: 'This CV is already paid for.' }) };
+      }
+      const feeTolerance = FEE_TOLERANT_METHODS.includes(paymentMethod) ? BANK_FEE_TOLERANCE_ETB : 0;
+      if (parsedAmount < CV_PRICE_BIRR - feeTolerance) {
+        return {
+          statusCode: 400,
+          body: JSON.stringify({ error: `A CV download costs ${CV_PRICE_BIRR} birr. The amount entered is too low.` })
+        };
+      }
     } else {
       chosenPack = resolvePack(chosenPlan);
       if (!chosenPack) {
@@ -178,18 +205,20 @@ exports.handler = async (event, context) => {
     const verifiedCol = db.collection('payments');
 
     // Block if this user already has a pending payment of the SAME purpose.
-    // A pending letter payment and a pending CT top-up are tracked
+    // A pending single-document payment and a pending CT top-up are tracked
     // independently, so having one never blocks submitting the other.
     const pendingQuery = isLetterPayment
       ? { userId, status: 'pending', purpose: 'letter_single', letterId }
-      : { userId, status: 'pending', purpose: { $ne: 'letter_single' } };
+      : isCvPayment
+      ? { userId, status: 'pending', purpose: 'cv_single', cvId }
+      : { userId, status: 'pending', purpose: { $nin: ['letter_single', 'cv_single'] } };
     const userHasPending = await pendingCol.findOne(pendingQuery);
     if (userHasPending) {
       return {
         statusCode: 400,
         body: JSON.stringify({
-          error: isLetterPayment
-            ? 'You already have a pending payment for this letter awaiting verification. Please wait until it is reviewed.'
+          error: isSingleDocPayment
+            ? 'You already have a pending payment for this awaiting verification. Please wait until it is reviewed.'
             : 'You already have a pending payment awaiting verification. Please wait until it is reviewed.'
         })
       };
@@ -216,9 +245,10 @@ exports.handler = async (event, context) => {
       submittedAt:       new Date(),
       claimedAmount:     parsedAmount,
       claimedSenderName: trimmedSenderName,
-      purpose:           isLetterPayment ? 'letter_single' : 'topup',
+      purpose:           isLetterPayment ? 'letter_single' : isCvPayment ? 'cv_single' : 'topup',
       letterId:          isLetterPayment ? letterId : null,
-      chosenPlan:        isLetterPayment ? null : chosenPack.id,
+      cvId:              isCvPayment ? cvId : null,
+      chosenPlan:        isSingleDocPayment ? null : chosenPack.id,
       // Optional — present only when the screenshot happened to show one.
       // Used solely to block resubmission of this exact payment; never used
       // for matching against the SMS.
@@ -244,9 +274,10 @@ exports.handler = async (event, context) => {
         userId,
         claimedAmount:     parsedAmount,
         claimedSenderName: trimmedSenderName,
-        purpose:           isLetterPayment ? 'letter_single' : 'topup',
+        purpose:           isLetterPayment ? 'letter_single' : isCvPayment ? 'cv_single' : 'topup',
         letterId:          isLetterPayment ? letterId : null,
-        chosenPlan:        isLetterPayment ? null : chosenPack.id,
+        cvId:              isCvPayment ? cvId : null,
+        chosenPlan:        isSingleDocPayment ? null : chosenPack.id,
         paymentMethod:     paymentMethod || 'unknown',
         transactionId:     trimmedTransactionId,
         submittedAt:       new Date()
@@ -262,12 +293,16 @@ exports.handler = async (event, context) => {
     if (matchResult.status !== 'verified') {
       await writeNotification(db, userId, isLetterPayment
         ? { type: 'letter_payment_received', pendingId: insertResult.insertedId.toString(), amount: parsedAmount, letterId }
+        : isCvPayment
+        ? { type: 'cv_payment_received', pendingId: insertResult.insertedId.toString(), amount: parsedAmount, cvId }
         : { type: 'payment_received', pendingId: insertResult.insertedId.toString(), amount: parsedAmount, chosenPlan: chosenPack.id }
       );
     }
 
     console.log(isLetterPayment
       ? `Letter payment pending: user=${userId}, amount=${parsedAmount}, sender=${trimmedSenderName}, letterId=${letterId}, smsMatch=${matchResult.status}`
+      : isCvPayment
+      ? `CV payment pending: user=${userId}, amount=${parsedAmount}, sender=${trimmedSenderName}, cvId=${cvId}, smsMatch=${matchResult.status}`
       : `Payment pending: user=${userId}, amount=${parsedAmount}, sender=${trimmedSenderName}, chosenPack=${chosenPack.id} (${formatCT(chosenPack.tokens)}), smsMatch=${matchResult.status}`
     );
 
@@ -278,6 +313,8 @@ exports.handler = async (event, context) => {
         pending:    true,
         message:    isLetterPayment
           ? 'We received your payment. We review it soon — check the case icon, your letter will become downloadable once verified.'
+          : isCvPayment
+          ? 'We received your payment. We review it soon — check the case icon, your CV will become downloadable once verified.'
           : 'We received your payment. Our system will review it and add your CT within a few minutes.',
         pendingId:  insertResult.insertedId.toString()
       })

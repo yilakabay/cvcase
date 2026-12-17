@@ -43,6 +43,7 @@
 const { callAI, parseJsonLoose, MODEL_IDS, logOperationalUsage } = require('./lib/ai-billing');
 const { computeVerifyOutcome, creditTokens, BANK_FEE_TOLERANCE_ETB, FEE_TOLERANT_METHODS } = require('./lib/packs');
 const { LETTER_PRICE_BIRR, markLetterPaid, settleUnpaidLettersViaTokens } = require('./lib/letters');
+const { CV_PRICE_BIRR, markCvPaid, settleUnpaidCvsViaTokens } = require('./lib/cv-documents');
 const { MongoClient } = require('mongodb');
 const crypto = require('crypto');
 
@@ -251,6 +252,27 @@ async function verifyPendingPayment(db, pending) {
         return { status: 'verified', userId: pending.userId, amount: pending.claimedAmount, letterId: pending.letterId };
     }
 
+    // ── Single-CV payment — same shape as the letter branch above, just
+    // settling one `cv_documents` doc instead of a `letters` one.
+    if (pending.purpose === 'cv_single') {
+        if (pending.claimedAmount < CV_PRICE_BIRR - (FEE_TOLERANT_METHODS.includes(pending.paymentMethod) ? BANK_FEE_TOLERANCE_ETB : 0)) {
+            return { status: 'insufficient' };
+        }
+        const marked = await markCvPaid(db, pending.cvId, pending._id.toString());
+        if (!marked) {
+            await pendingCol.deleteOne({ _id: pending._id });
+            return { status: 'already_settled' };
+        }
+        await pendingCol.deleteOne({ _id: pending._id });
+        await writeNotification(usersCol, pending.userId, {
+            type:          'cv_payment_verified',
+            cvId:          pending.cvId,
+            amount:        pending.claimedAmount,
+            resolvedBy:    'system_auto'
+        });
+        return { status: 'verified', userId: pending.userId, amount: pending.claimedAmount, cvId: pending.cvId };
+    }
+
     const outcome = computeVerifyOutcome(pending.chosenPlan, pending.claimedAmount, pending.paymentMethod);
     if (!outcome.canVerify) return { status: 'insufficient' };
 
@@ -269,6 +291,22 @@ async function verifyPendingPayment(db, pending) {
             ctDeducted:        settlement.ctDeducted,
             lettersStillUnpaid: settlement.lettersStillUnpaid,
             ctNeededForNext:    settlement.ctNeededForNext,
+            resolvedBy:  'system_auto'
+        });
+    }
+
+    // Same idea for an unpaid CV built under the 0-CT bypass — settled out
+    // of this SAME top-up, after letters above, so both debts get first
+    // crack at whatever CT was just credited.
+    const cvSettlement = await settleUnpaidCvsViaTokens(db, pending.userId, pack.tokens);
+    if (cvSettlement.ctDeducted > 0) {
+        await usersCol.updateOne({ phoneNumber: pending.userId }, { $inc: { tokens: -cvSettlement.ctDeducted } });
+        await writeNotification(usersCol, pending.userId, {
+            type:            'cvs_settled_via_tokens',
+            cvCount:         cvSettlement.count,
+            ctDeducted:      cvSettlement.ctDeducted,
+            cvsStillUnpaid:  cvSettlement.cvsStillUnpaid,
+            ctNeededForNext: cvSettlement.ctNeededForNext,
             resolvedBy:  'system_auto'
         });
     }
