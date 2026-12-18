@@ -8068,8 +8068,11 @@
                     actionHtml = `<p style="font-size:0.72rem;color:#92400e;margin-top:6px;">Payment under review — we'll notify you once it's verified.</p>` +
                         (c.pendingCanReport ? `<button onclick="reportCvPayment('${c.cvId}')" style="margin-top:6px;font-size:0.72rem;font-weight:700;color:#b45309;text-decoration:underline;background:none;border:none;cursor:pointer;padding:0;">Report — not resolved after 30 min</button>` : '');
                 } else {
+                    // Explicitly labeled with this CV's own price (not a
+                    // generic "Download") so it can never be mistaken for a
+                    // letter's 5-birr case row at a glance.
                     actionHtml = `<div class="flex gap-2 mt-2">
-                        <button onclick="attemptCaseCvDownload('${c.cvId}')" style="flex:1;background:#111827;color:#fff;font-weight:700;font-size:0.75rem;padding:7px 0;border-radius:999px;border:none;cursor:pointer;">⬇ Download</button>
+                        <button onclick="attemptCaseCvDownload('${c.cvId}')" style="flex:1;background:#111827;color:#fff;font-weight:700;font-size:0.75rem;padding:7px 0;border-radius:999px;border:none;cursor:pointer;">Pay ${_cvPriceBirr} birr to download</button>
                     </div>`;
                 }
                 return `<div style="border:1px solid #fecaca;background:#fef2f2;border-radius:12px;padding:12px 14px;">
