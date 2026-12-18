@@ -419,7 +419,8 @@
     if (overlay) overlay.classList.add('hidden');
   }
   function cvGoTopUp() {
-    window.location.href = 'app.html?openTopup=1';
+    cvDismissTopupPopup();
+    openTopupPackPicker();
   }
 
   // ── State ──────────────────────────────────────────────────────────────
@@ -800,10 +801,9 @@
         document.body.appendChild(banner);
       }
     }
-    const payHref = 'app.html?openCase=1' + (unpaidCvId ? ('&cvPay=' + encodeURIComponent(unpaidCvId)) : '');
     banner.innerHTML = `
       <p class="text-red-700 dark:text-red-300 mb-2">${(message || 'You have a CV waiting to be paid for before you can continue.').replace(/</g, '&lt;')}</p>
-      <a href="${payHref}" class="inline-block text-xs font-bold text-white bg-red-600 px-4 py-2 rounded-full hover:bg-red-700">Pay or settle now</a>
+      <button type="button" class="inline-block text-xs font-bold text-white bg-red-600 px-4 py-2 rounded-full hover:bg-red-700" onclick="showCvSavedModal(${unpaidCvId ? JSON.stringify(unpaidCvId) : 'null'})">Pay or settle now</button>
     `;
   }
 
@@ -826,6 +826,13 @@
         body: JSON.stringify({ userId: currentUserId, sessionToken: localStorage.getItem('cv_sessionToken') || '', action: 'list' })
       });
       const data = await res.json();
+      // _cvPriceBirr is declared in the payment script further down this
+      // page; it may not have run yet on the very first call here (this
+      // runs at page load, before that later <script> tag executes), so
+      // guard with typeof rather than assuming it already exists.
+      if (data && data.success && typeof data.cvPriceBirr === 'number' && typeof _cvPriceBirr !== 'undefined') {
+        _cvPriceBirr = data.cvPriceBirr;
+      }
       if (data && data.success && data.unpaidCount > 0) {
         const unpaid = (data.cvs || []).find(c => c.status === 'unpaid');
         showUnpaidCvBanner('You have a CV waiting to be paid for before you can continue. Open your case to pay or settle it with a top-up, then come back here.', unpaid ? unpaid.cvId : null);
@@ -2401,12 +2408,15 @@
     openBtn.textContent = 'Open';
     actions.appendChild(openBtn);
 
-    const dlBtn = document.createElement('a');
+    let dlBtn;
     if (cvLocked) {
-      dlBtn.href = 'app.html?openCase=1' + (cvId ? ('&cvPay=' + encodeURIComponent(cvId)) : '');
+      dlBtn = document.createElement('button');
+      dlBtn.type = 'button';
       dlBtn.className = 'text-xs font-bold text-white bg-amber-600 px-3 py-1.5 rounded-full hover:bg-amber-700';
       dlBtn.textContent = 'Pay to download';
+      dlBtn.onclick = () => showCvSavedModal(cvId || null);
     } else {
+      dlBtn = document.createElement('a');
       dlBtn.href = url; dlBtn.setAttribute('download', filename);
       dlBtn.className = 'text-xs font-bold text-white bg-indigo-600 px-3 py-1.5 rounded-full hover:bg-indigo-700';
       dlBtn.textContent = 'Download';
@@ -3194,6 +3204,588 @@
     checkUnpaidCvLockOnLoad(); // the lock is global (any session), so this runs once here rather than per-session
   }
   fetchCustomCvTemplates(); // gallery-only cards posted via admin.html — see manage-cv-templates.js
+</script>
+
+<!-- ══════════════════════════════════════════════════════════════════════
+     CV payment, in place — everything below ported from app.html so that
+     "Top up", "Pay or settle now" and "Pay to download" work right here in
+     the chat instead of redirecting to app.html. This is the SAME flow
+     (same backend endpoints, same payment sheet, same single-vs-package
+     choice) as the home page's case — only the surrounding page differs.
+     Nothing here is used for letters: this page only ever deals with CVs,
+     so the letter-specific branches kept for fidelity with app.html's
+     original code are simply never reached.
+     ══════════════════════════════════════════════════════════════════════ -->
+<div id="toastContainer" class="fixed top-16 right-3 flex flex-col gap-2 pointer-events-none" style="z-index:9999;max-width:260px;"></div>
+
+<div id="loadingOverlay" class="hidden fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center z-[10080]">
+    <div class="bg-white rounded-2xl shadow-2xl px-6 py-5 flex flex-col items-center gap-3 dark:bg-gray-900">
+        <div class="w-8 h-8 border-[3px] border-indigo-400 border-t-transparent rounded-full animate-spin"></div>
+        <p id="loadingMessage" class="text-sm font-medium text-gray-600 dark:text-gray-300">Working…</p>
+    </div>
+</div>
+
+<div id="paymentPopupOverlay" class="hidden fixed inset-0 z-[10090]" onclick="if(event.target===this) closePaymentPopup()">
+    <div id="paymentPopupBg" class="absolute inset-0 bg-black bg-opacity-50"></div>
+    <div id="paymentPopupSheet" class="absolute bg-white shadow-2xl dark:bg-gray-900" style="transform:translateY(100%);transition:transform 0.3s ease-out;">
+        <div id="paymentDragBar" class="w-10 h-1 bg-gray-300 rounded-full mx-auto mb-4"></div>
+        <div class="flex items-center justify-between mb-5">
+            <h2 class="text-lg font-bold text-gray-800 dark:text-gray-100">Top Up Balance</h2>
+            <button onclick="closePaymentPopup()" class="text-gray-400 hover:text-gray-600 text-2xl leading-none dark:text-gray-500">&times;</button>
+        </div>
+        <div id="payMethodChoice" class="space-y-3">
+            <p class="text-sm text-gray-500 mb-1 dark:text-gray-400">Select a payment method:</p>
+            <button onclick="selectPaymentMethod('telebirr')" class="w-full flex items-center justify-between bg-gray-50 hover:bg-purple-50 border border-gray-200 hover:border-purple-300 rounded-xl px-4 py-3 transition-colors dark:bg-gray-800 dark:border-gray-700"><div class="flex items-center space-x-3"><div class="w-10 h-10 rounded-full bg-purple-100 flex items-center justify-center text-purple-600 font-bold text-sm">T</div><span class="font-semibold text-gray-700 dark:text-gray-200">Telebirr</span></div><svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-gray-400 dark:text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg></button>
+            <button onclick="selectPaymentMethod('cbe')" class="w-full flex items-center justify-between bg-gray-50 hover:bg-blue-50 border border-gray-200 hover:border-blue-300 rounded-xl px-4 py-3 transition-colors dark:bg-gray-800 dark:border-gray-700"><div class="flex items-center space-x-3"><div class="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center text-blue-600 font-bold text-sm">B</div><span class="font-semibold text-gray-700 dark:text-gray-200">Bank Transfer (CBE)</span></div><svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-gray-400 dark:text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg></button>
+        </div>
+        <div id="payMethodTelebirr" class="hidden">
+            <button onclick="showPaymentMethodChoice()" class="flex items-center text-sm text-gray-500 hover:text-gray-700 mb-4 dark:text-gray-400 dark:hover:text-gray-200"><svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg> Back</button>
+            <p class="text-xs text-gray-400 mb-2 dark:text-gray-500">Paying for: <span class="font-bold text-gray-600 dark:text-gray-300" id="telebirrPlanChoiceLabel">—</span></p>
+            <div class="bg-purple-50 rounded-xl p-4 mb-4 text-sm text-purple-900 space-y-2"><p class="font-semibold text-purple-700 mb-1">Telebirr Transfer Details</p><div class="flex items-center justify-between"><span><span class="font-medium">Phone:</span> 0985576139</span><button onclick="copyText('0985576139','Phone number')" class="ml-2 p-1 rounded-lg hover:bg-purple-100 text-purple-600 transition-colors flex-shrink-0"><svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg></button></div><p><span class="font-medium">Name:</span> YLAK ABAY ABEBE</p></div>
+            <p class="text-xs text-gray-500 mb-3 dark:text-gray-400">After sending, upload a screenshot of your payment confirmation. We'll read the amount and sender name automatically.</p>
+
+            <div id="telebirrShotUploadBox">
+                <label class="w-full flex flex-col items-center justify-center gap-2 border-2 border-dashed border-gray-300 rounded-xl py-6 px-4 cursor-pointer hover:border-purple-400 hover:bg-purple-50/50 transition-colors dark:border-gray-600">
+                    <svg class="w-7 h-7 text-gray-400 dark:text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/></svg>
+                    <span class="text-sm font-medium text-gray-600 dark:text-gray-300">Tap to upload payment screenshot</span>
+                    <input type="file" accept="image/*" class="hidden" onchange="handleScreenshotUpload('telebirr', event)">
+                </label>
+            </div>
+
+            <div id="telebirrShotStatus" class="hidden text-sm text-gray-500 flex items-center gap-2 py-3 dark:text-gray-400"></div>
+
+            <div id="telebirrShotPreview" class="hidden bg-emerald-50 border border-emerald-200 rounded-xl p-4 mb-3 text-sm">
+                <p class="font-semibold text-emerald-700 mb-2 flex items-center gap-1.5"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg> Detected from your screenshot</p>
+                <div class="flex justify-between text-emerald-900 mb-1"><span class="text-emerald-600">Amount</span><span class="font-semibold" id="telebirrShotAmount">—</span></div>
+                <div class="flex justify-between text-emerald-900 mb-1" id="telebirrShotNameRow"><span class="text-emerald-600">Sender Name</span><span class="font-semibold" id="telebirrShotName">—</span></div>
+                <div class="flex justify-between text-emerald-900 hidden" id="telebirrShotTxnRow"><span class="text-emerald-600">Transaction No.</span><span class="font-semibold" id="telebirrShotTxn">—</span></div>
+                <button onclick="resetScreenshotState('telebirr')" class="text-xs text-emerald-600 hover:underline mt-2">Choose a different screenshot</button>
+            </div>
+
+            <button id="telebirrSubmitBtn" onclick="submitPayment('telebirr')" disabled class="w-full bg-gray-300 text-white py-2 px-4 rounded-full font-semibold shadow-md cursor-not-allowed transition-colors">Submit Payment</button>
+        </div>
+        <div id="payMethodCBE" class="hidden">
+            <button onclick="showPaymentMethodChoice()" class="flex items-center text-sm text-gray-500 hover:text-gray-700 mb-4 dark:text-gray-400 dark:hover:text-gray-200"><svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg> Back</button>
+            <p class="text-xs text-gray-400 mb-2 dark:text-gray-500">Paying for: <span class="font-bold text-gray-600 dark:text-gray-300" id="cbePlanChoiceLabel">—</span></p>
+            <div class="bg-blue-50 rounded-xl p-4 mb-4 text-sm text-blue-900 space-y-2"><p class="font-semibold text-blue-700 mb-1">CBE Bank Transfer Details</p><div class="flex items-center justify-between"><span><span class="font-medium">Account:</span> 1000577617639</span><button onclick="copyText('1000577617639','Account number')" class="ml-2 p-1 rounded-lg hover:bg-blue-100 text-blue-600 transition-colors flex-shrink-0"><svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg></button></div><p><span class="font-medium">Name:</span> YILAK ABAY ABEBE</p></div>
+            <p class="text-xs text-gray-500 mb-3 dark:text-gray-400">After transferring, upload a screenshot of your payment confirmation. We'll read the amount and sender name automatically.</p>
+
+            <div id="cbeShotUploadBox">
+                <label class="w-full flex flex-col items-center justify-center gap-2 border-2 border-dashed border-gray-300 rounded-xl py-6 px-4 cursor-pointer hover:border-indigo-400 hover:bg-indigo-50/50 transition-colors dark:border-gray-600">
+                    <svg class="w-7 h-7 text-gray-400 dark:text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/></svg>
+                    <span class="text-sm font-medium text-gray-600 dark:text-gray-300">Tap to upload payment screenshot</span>
+                    <input type="file" accept="image/*" class="hidden" onchange="handleScreenshotUpload('cbe', event)">
+                </label>
+            </div>
+
+            <div id="cbeShotStatus" class="hidden text-sm text-gray-500 flex items-center gap-2 py-3 dark:text-gray-400"></div>
+
+            <div id="cbeShotPreview" class="hidden bg-emerald-50 border border-emerald-200 rounded-xl p-4 mb-3 text-sm">
+                <p class="font-semibold text-emerald-700 mb-2 flex items-center gap-1.5"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg> Detected from your screenshot</p>
+                <div class="flex justify-between text-emerald-900 mb-1"><span class="text-emerald-600">Amount</span><span class="font-semibold" id="cbeShotAmount">—</span></div>
+                <div class="flex justify-between text-emerald-900"><span class="text-emerald-600">Sender Name</span><span class="font-semibold" id="cbeShotName">—</span></div>
+                <button onclick="resetScreenshotState('cbe')" class="text-xs text-emerald-600 hover:underline mt-2">Choose a different screenshot</button>
+            </div>
+
+            <button id="cbeSubmitBtn" onclick="submitPayment('cbe')" disabled class="w-full bg-gray-300 text-white py-2 px-4 rounded-full font-semibold shadow-md cursor-not-allowed transition-colors">Submit Payment</button>
+        </div>
+        <div id="payPendingNotice" class="hidden">
+            <div class="flex flex-col items-center py-6 text-center">
+                <div class="w-16 h-16 bg-amber-100 rounded-full flex items-center justify-center mb-4">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 text-amber-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                    </svg>
+                </div>
+                <h3 class="text-lg font-bold text-gray-800 mb-2 dark:text-gray-100">Payment Pending</h3>
+                <p class="text-sm text-gray-500 leading-relaxed dark:text-gray-400">You already have a payment awaiting admin verification. You cannot submit a new payment until your current one is verified or rejected.</p>
+                <p class="text-xs text-gray-400 mt-3 dark:text-gray-500">Receipts are reviewed within 6 hours.</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="paymentDisclaimerPopup" class="hidden fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center z-[9990] px-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 dark:bg-gray-900">
+        <div class="flex items-center gap-3 mb-4">
+            <div class="w-10 h-10 bg-amber-100 rounded-full flex items-center justify-center flex-shrink-0">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-amber-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+            </div>
+            <h3 id="disclaimerTitle" class="text-base font-bold text-gray-800 dark:text-gray-100"></h3>
+        </div>
+        <p id="disclaimerMsg" class="text-sm text-gray-600 mb-3 leading-relaxed dark:text-gray-300"></p>
+        <div class="space-y-3 mb-5">
+            <div>
+                <p id="disclaimerCheck1Error" class="hidden text-xs text-red-500 mb-1">You must confirm you understand before continuing</p>
+                <label class="flex items-start gap-3 cursor-pointer">
+                    <input type="checkbox" id="disclaimerCheck1" onchange="clearDisclaimerError()" class="mt-0.5 w-4 h-4 rounded accent-indigo-600 flex-shrink-0">
+                    <span class="text-sm text-gray-700 dark:text-gray-200">I understand the payment rules above</span>
+                </label>
+            </div>
+            <label class="flex items-start gap-3 cursor-pointer">
+                <input type="checkbox" id="disclaimerCheck2" class="mt-0.5 w-4 h-4 rounded accent-indigo-600 flex-shrink-0">
+                <span class="text-sm text-gray-700 dark:text-gray-200">Don't show this again for this payment method</span>
+            </label>
+        </div>
+        <div class="flex gap-3">
+            <button onclick="closeDisclaimerPopup()" class="flex-1 bg-gray-100 text-gray-700 py-2 rounded-full font-semibold hover:bg-gray-200 transition text-sm dark:bg-gray-800 dark:hover:bg-gray-700 dark:text-gray-200">Cancel</button>
+            <button id="disclaimerContinueBtn" onclick="continueAfterDisclaimer()" class="flex-1 bg-indigo-500 text-white py-2 rounded-full font-semibold hover:bg-indigo-600 transition text-sm">Continue</button>
+        </div>
+    </div>
+</div>
+
+<div id="letterSavedModal" class="hidden fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center z-[9996] px-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden dark:bg-gray-900" style="max-height:92vh;display:flex;flex-direction:column;">
+        <div style="background:linear-gradient(135deg,#111827,#1f2937);padding:20px;flex-shrink:0;">
+            <div class="flex items-center justify-between mb-1">
+                <h2 class="text-white font-bold text-base flex items-center gap-1.5"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/><path d="M2 13h20"/></svg> <span id="letterSavedModalTitle">Your CV is saved</span></h2>
+                <button onclick="closeLetterSavedModal()" class="text-white text-lg w-7 h-7 flex items-center justify-center rounded-full hover:bg-white hover:bg-opacity-20">✕</button>
+            </div>
+            <p id="letterSavedModalMsg" style="color:rgba(255,255,255,0.78);font-size:0.78rem;line-height:1.4;">Don't worry, your CV is saved! You can pay 199 birr to download it, or pay once in a package to use it for future CVs too — it's discounted and helps you in the future.</p>
+        </div>
+        <div class="p-4 flex flex-col gap-3" style="overflow-y:auto;">
+            <div class="flex gap-2">
+                <button id="lsTabSingleBtn" onclick="setLetterSavedTab('single')" style="flex:1;padding:8px 0;border-radius:999px;font-weight:700;font-size:0.78rem;cursor:pointer;border:1.5px solid #111827;">Pay for this CV</button>
+                <button id="lsTabPackBtn" onclick="setLetterSavedTab('packages')" style="flex:1;padding:8px 0;border-radius:999px;font-weight:700;font-size:0.78rem;cursor:pointer;border:1.5px solid #e5e7eb;">Packages</button>
+            </div>
+            <div id="lsSingleTab" class="flex flex-col gap-2">
+                <p id="lsSingleTabPriceLine" class="text-xs text-gray-500 dark:text-gray-400">Pay a flat <strong>199 ETB</strong> and this CV becomes downloadable once verified.</p>
+                <button id="lsSingleTabContinueBtn" onclick="proceedLetterSingle()" class="w-full py-3 rounded-full font-bold text-sm text-white cursor-pointer transition-all bg-indigo-600">Continue — 199 ETB</button>
+            </div>
+            <div id="lsPackTab" class="hidden flex-col gap-2.5">
+                <p class="text-xs text-gray-500 dark:text-gray-400">Buying any CT package also unlocks this CV — discounted, and useful for future CVs, letters and other features too.</p>
+                <div id="lsPackTabs" class="flex gap-2"></div>
+                <div id="lsPackList" class="flex flex-col gap-2.5"></div>
+                <button id="lsPackPayBtn" onclick="proceedLetterPackage()" disabled class="w-full py-3 rounded-full font-bold text-sm bg-gray-200 text-gray-400 cursor-not-allowed transition-all dark:bg-gray-700 dark:text-gray-500">Select a package</button>
+            </div>
+            <button onclick="payLetterLater()" class="text-xs text-gray-400 underline mt-1">I'll pay later</button>
+        </div>
+    </div>
+</div>
+
+<div id="systemErrorPopup" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[9997]">
+    <div class="bg-white p-6 rounded-2xl shadow-2xl max-w-sm w-full mx-4 text-center dark:bg-gray-900">
+        <div class="w-16 h-16 bg-orange-100 rounded-full flex items-center justify-center mx-auto mb-4">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 text-orange-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>
+        </div>
+        <h3 class="text-lg font-bold text-gray-800 mb-2 dark:text-gray-100">We're on it</h3>
+        <p class="text-sm text-gray-600 mb-5 dark:text-gray-300">We are unable to complete your request at the moment. We are working on it — please try again later.</p>
+        <button onclick="closeSystemErrorPopup()" class="w-full bg-indigo-500 text-white py-2 px-4 rounded-full font-semibold hover:bg-indigo-600 transition-colors">OK</button>
+    </div>
+</div>
+
+<div id="networkErrorPopup" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[9997]">
+    <div class="bg-white p-6 rounded-2xl shadow-2xl max-w-sm w-full mx-4 text-center dark:bg-gray-900">
+        <div class="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 text-red-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 5.636a9 9 0 010 12.728M15.536 8.464a5 5 0 010 7.072M6.343 6.343a9 9 0 000 12.728m2.829-2.829a5 5 0 000-7.072M12 12h.01"/></svg>
+        </div>
+        <h3 class="text-lg font-bold text-gray-800 mb-2 dark:text-gray-100">No Connection</h3>
+        <p class="text-sm text-gray-600 mb-5 dark:text-gray-300">Please check your internet connection and try again.</p>
+        <button onclick="closeNetworkErrorPopup()" class="w-full bg-indigo-500 text-white py-2 px-4 rounded-full font-semibold hover:bg-indigo-600 transition-colors">OK</button>
+    </div>
+</div>
+
+<script>
+  // ── In-place CV payment: ported from app.html, adapted to this page's
+  // variable names (currentUserId / getSessionToken() in place of userId /
+  // getPw()). Kept as close to the original as possible — see each
+  // function's twin in app.html for the authoritative version; the two
+  // must be kept in sync if either changes.
+  const userId = currentUserId;
+  function getPw() { return getSessionToken(); }
+  function closeAccountDrawer() { /* no account drawer on this page */ }
+
+  const TOPUP_PACKS = [
+    { id: 'ind_250k', tier: 'individual', tokens:  250000, price:   99, label: '250,000 CT',    recommended: false },
+    { id: 'ind_500k', tier: 'individual', tokens:  500000, price:  195, label: '500,000 CT',    recommended: true  },
+    { id: 'ind_1m',   tier: 'individual', tokens: 1000000, price:  380, label: '1,000,000 CT',  recommended: false },
+    { id: 'agy_2m',   tier: 'agency',     tokens: 2000000, price:  779, label: '2,000,000 CT',  recommended: true  },
+    { id: 'agy_5m',   tier: 'agency',     tokens: 5000000, price: 1899, label: '5,000,000 CT',  recommended: false }
+  ];
+  const TOPUP_TIER_INFO = {
+    individual: { label: 'Individual', note: 'For your own CV, application letters and smart job finding.' },
+    agency:     { label: 'Agency',     note: 'For CV development and application-letter businesses.' }
+  };
+
+  let paymentPopupVisible = false;
+  let _pendingPlanChoice = null;
+  let _pendingLetterId = null;   // never set on this page — CVs only
+  let _pendingCvId = null;
+  let _letterPriceBirr = 5;      // unused on this page, kept only so applyLetterSavedItemLabels (shared with app.html's logic) never hits an undefined var
+  let _cvPriceBirr = 199;        // overwritten with the real value by checkUnpaidCvLockOnLoad()
+  let _lsLetterId = null, _lsCvId = null, _lsTier = 'individual', _lsPackId = null;
+  let _pendingPaymentMethod = null;
+  const _disclaimerShown = { telebirr: false, cbe: false };
+  let _screenshotState = { cbe: null, telebirr: null };
+
+  function showMessage(type, message) {
+    const container = document.getElementById('toastContainer');
+    const toast = document.createElement('div');
+    const isSuccess = type === 'success';
+    const isError   = type === 'error';
+    const borderColor = isSuccess ? '#10b981' : isError ? '#ef4444' : '#f59e0b';
+    const dotColor    = isSuccess ? '#10b981' : isError ? '#ef4444' : '#f59e0b';
+    toast.style.cssText = `display:flex;align-items:flex-start;gap:8px;background:#fff;border:1px solid #e5e7eb;border-left:3px solid ${borderColor};border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,0.08);padding:9px 12px 9px 10px;pointer-events:auto;opacity:0;transform:translateX(18px);transition:opacity 0.2s ease,transform 0.2s ease;max-width:260px;word-break:break-word;`;
+    const textColor = isSuccess ? '#059669' : isError ? '#ef4444' : '#b45309';
+    toast.innerHTML = `<span style="width:7px;height:7px;border-radius:50%;background:${dotColor};flex-shrink:0;margin-top:4px;"></span><span style="font-size:0.78rem;font-weight:500;color:${textColor};line-height:1.4;">${message}</span>`;
+    container.appendChild(toast);
+    requestAnimationFrame(() => { toast.style.opacity='1'; toast.style.transform='translateX(0)'; });
+    setTimeout(() => {
+      toast.style.opacity='0'; toast.style.transform='translateX(18px)';
+      setTimeout(() => toast.remove(), 220);
+    }, 4800);
+  }
+  function showLoadingOverlay(message) { document.getElementById('loadingMessage').textContent = message; document.getElementById('loadingOverlay').classList.remove('hidden'); }
+  function hideLoadingOverlay()         { document.getElementById('loadingOverlay').classList.add('hidden'); }
+  function showSystemErrorPopup()  { document.getElementById('systemErrorPopup').classList.remove('hidden'); }
+  function closeSystemErrorPopup() { document.getElementById('systemErrorPopup').classList.add('hidden'); }
+  function showNetworkErrorPopup()  { document.getElementById('networkErrorPopup').classList.remove('hidden'); }
+  function closeNetworkErrorPopup() { document.getElementById('networkErrorPopup').classList.add('hidden'); }
+
+  function friendlyError(input, fallback) {
+    fallback = fallback || 'We are unable to complete your request right now. Please try again in a moment.';
+    const isOffline = (typeof navigator !== 'undefined' && navigator.onLine === false);
+    if (isOffline) return 'Unable to complete — please check your internet connection and try again.';
+    const raw = (input instanceof Error) ? input.message : input;
+    const text = (typeof raw === 'string') ? raw.trim() : '';
+    if (!text) return fallback;
+    const isNetworkError = (input instanceof Error) && /network|fetch/i.test(text);
+    if (isNetworkError) return 'Unable to complete — please check your internet connection and try again.';
+    if (/https?:\/\//i.test(text) || text.length > 180) return fallback;
+    return text;
+  }
+
+  async function openPaymentPopup(plan) {
+    _pendingPlanChoice = plan || null;
+    const overlay = document.getElementById('paymentPopupOverlay');
+    const sheet   = document.getElementById('paymentPopupSheet');
+    const bg      = document.getElementById('paymentPopupBg');
+    const drag    = document.getElementById('paymentDragBar');
+    const isDesktop = window.innerWidth >= 768;
+    if (isDesktop) {
+      sheet.style.cssText = 'position:absolute;top:0;right:0;bottom:0;width:400px;border-radius:0;overflow-y:auto;transform:translateX(100%);transition:transform 0.3s ease-out;padding:24px;';
+      bg.style.cssText = 'display:none;';
+      if (drag) drag.style.display = 'none';
+    } else {
+      sheet.style.cssText = 'position:absolute;bottom:0;left:0;right:0;border-radius:24px 24px 0 0;transform:translateY(100%);transition:transform 0.3s ease-out;padding:24px 24px 32px;max-height:90vh;overflow-y:auto;';
+      bg.style.cssText = '';
+      if (drag) drag.style.display = '';
+    }
+    overlay.classList.remove('hidden');
+    requestAnimationFrame(() => { requestAnimationFrame(() => { sheet.style.transform = isDesktop ? 'translateX(0)' : 'translateY(0)'; }); });
+    paymentPopupVisible = true;
+    let hasPending = false;
+    try {
+      const res = await fetch('/.netlify/functions/process-payment', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId, checkOnly: true })
+      });
+      const data = await res.json();
+      hasPending = !!(data && data.hasPending);
+    } catch (e) { hasPending = false; }
+    if (hasPending) showPendingPaymentNotice(); else showPaymentMethodChoice();
+  }
+  function showPendingPaymentNotice() {
+    ['payMethodChoice','payMethodTelebirr','payMethodCBE'].forEach(id => { const el = document.getElementById(id); if (el) el.classList.add('hidden'); });
+    const notice = document.getElementById('payPendingNotice');
+    if (notice) notice.classList.remove('hidden');
+  }
+  function closePaymentPopup() {
+    const sheet = document.getElementById('paymentPopupSheet');
+    const isDesktop = window.innerWidth >= 768;
+    sheet.style.transform = isDesktop ? 'translateX(100%)' : 'translateY(100%)';
+    setTimeout(() => { document.getElementById('paymentPopupOverlay').classList.add('hidden'); }, 300);
+    paymentPopupVisible = false;
+    document.getElementById('payMethodChoice').classList.remove('hidden');
+    ['payMethodTelebirr','payMethodCBE','payPendingNotice'].forEach(id => { const el = document.getElementById(id); if (el) el.classList.add('hidden'); });
+    _pendingLetterId = null; _pendingCvId = null;
+  }
+
+  function selectPaymentMethod(method) {
+    const skipKey = 'cverve_disclaimer_skip_' + method;
+    const skip = localStorage.getItem(skipKey) === '1' || _disclaimerShown[method];
+    if (!skip) { _pendingPaymentMethod = method; showPaymentDisclaimer(method); return; }
+    _applyPaymentMethod(method);
+  }
+  function showPaymentMethodChoice() {
+    document.getElementById('payMethodChoice').classList.remove('hidden');
+    ['payMethodTelebirr','payMethodCBE','payPendingNotice'].forEach(id => { const el = document.getElementById(id); if (el) el.classList.add('hidden'); });
+  }
+  function _applyPaymentMethod(method) {
+    document.getElementById('payMethodChoice').classList.add('hidden');
+    ['payMethodTelebirr','payMethodCBE'].forEach(id => document.getElementById(id).classList.add('hidden'));
+    const _pk = TOPUP_PACKS.find(p => p.id === _pendingPlanChoice);
+    const planLbl = _pendingLetterId ? `Letter download — send ${_letterPriceBirr} ETB` : _pendingCvId ? `CV download — send ${_cvPriceBirr} ETB` : (_pk ? `${_pk.label} — send ${_pk.price} ETB` : '—');
+    if (method === 'telebirr') {
+      document.getElementById('payMethodTelebirr').classList.remove('hidden');
+      document.getElementById('telebirrPlanChoiceLabel').textContent = planLbl;
+      resetScreenshotState('telebirr');
+    } else if (method === 'cbe') {
+      document.getElementById('payMethodCBE').classList.remove('hidden');
+      document.getElementById('cbePlanChoiceLabel').textContent = planLbl;
+      resetScreenshotState('cbe');
+    }
+  }
+  function resetScreenshotState(method) {
+    _screenshotState[method] = null;
+    const uploadBox = document.getElementById(method + 'ShotUploadBox');
+    const statusEl  = document.getElementById(method + 'ShotStatus');
+    const previewEl = document.getElementById(method + 'ShotPreview');
+    const submitBtn = document.getElementById(method + 'SubmitBtn');
+    if (uploadBox) uploadBox.classList.remove('hidden');
+    if (statusEl)  { statusEl.classList.add('hidden'); statusEl.innerHTML = ''; }
+    if (previewEl) previewEl.classList.add('hidden');
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.classList.add('bg-gray-300', 'cursor-not-allowed');
+      submitBtn.classList.remove('bg-indigo-500', 'hover:bg-indigo-600', 'bg-emerald-500', 'hover:bg-emerald-600');
+    }
+    const fileInput = uploadBox ? uploadBox.querySelector('input[type="file"]') : null;
+    if (fileInput) fileInput.value = '';
+  }
+  function fileToBase64Payment(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload  = () => resolve(reader.result.split(',')[1]);
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+  }
+  async function handleScreenshotUpload(method, event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    const uploadBox = document.getElementById(method + 'ShotUploadBox');
+    const statusEl  = document.getElementById(method + 'ShotStatus');
+    const previewEl = document.getElementById(method + 'ShotPreview');
+    uploadBox.classList.add('hidden');
+    previewEl.classList.add('hidden');
+    statusEl.classList.remove('hidden');
+    statusEl.innerHTML = '<div class="w-4 h-4 border-2 border-indigo-400 border-t-transparent rounded-full animate-spin flex-shrink-0"></div><span>Reading your screenshot…</span>';
+    try {
+      const shot = await shrinkImage(file); // cv.html's own image-shrinking helper (same idea as app.html's shrinkImageFile)
+      const base64 = await fileToBase64Payment(shot);
+      const res = await fetch('/.netlify/functions/extract-payment-screenshot', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId, sessionToken: getPw(), imageBase64: base64, imageMime: shot.type || file.type || 'image/jpeg', paymentMethod: method })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        statusEl.innerHTML = `<span class="text-red-500">${friendlyError(data.error, 'Could not read the screenshot. Please try again.')}</span>`;
+        uploadBox.classList.remove('hidden');
+        const fileInput = uploadBox.querySelector('input[type="file"]');
+        if (fileInput) fileInput.value = '';
+        return;
+      }
+      _screenshotState[method] = { amount: data.amount, senderName: data.senderName, transactionId: data.transactionId || null };
+      statusEl.classList.add('hidden');
+      document.getElementById(method + 'ShotAmount').textContent = data.amount + ' ETB';
+      const nameRow = document.getElementById(method + 'ShotNameRow');
+      const nameEl  = document.getElementById(method + 'ShotName');
+      const txnRow  = document.getElementById(method + 'ShotTxnRow');
+      const txnEl   = document.getElementById(method + 'ShotTxn');
+      if (data.senderName) { if (nameEl) nameEl.textContent = data.senderName; if (nameRow) nameRow.classList.remove('hidden'); }
+      else if (nameRow) { nameRow.classList.add('hidden'); }
+      if (data.transactionId && txnRow && txnEl) { txnEl.textContent = data.transactionId; txnRow.classList.remove('hidden'); }
+      else if (txnRow) { txnRow.classList.add('hidden'); }
+      previewEl.classList.remove('hidden');
+      const submitBtn = document.getElementById(method + 'SubmitBtn');
+      submitBtn.disabled = false;
+      submitBtn.classList.remove('bg-gray-300', 'cursor-not-allowed');
+      submitBtn.classList.add(method === 'cbe' ? 'bg-indigo-500' : 'bg-emerald-500', method === 'cbe' ? 'hover:bg-indigo-600' : 'hover:bg-emerald-600');
+    } catch (e) {
+      statusEl.innerHTML = '<span class="text-red-500">Network error. Please try again.</span>';
+      uploadBox.classList.remove('hidden');
+    }
+  }
+
+  function showPaymentDisclaimer(method) {
+    const msgs = {
+      cbe: 'You must send from your CBE account to our CBE account only. Cross-bank transfers (from other banks or Telebirr) are not accepted. We are not responsible for payments made incorrectly.',
+      telebirr: 'Telebirr top-ups are only accepted from Telebirr to Telebirr. Cross-platform payments (from CBE or other banks) are not accepted. We are not responsible for payments made incorrectly.'
+    };
+    const titles = { cbe: 'Bank Transfer (CBE)', telebirr: 'Telebirr' };
+    document.getElementById('disclaimerTitle').textContent = 'Payment Notice — ' + (titles[method] || method);
+    document.getElementById('disclaimerMsg').textContent = msgs[method] || '';
+    document.getElementById('disclaimerCheck1').checked = false;
+    document.getElementById('disclaimerCheck2').checked = false;
+    document.getElementById('disclaimerCheck1Error').classList.add('hidden');
+    document.getElementById('paymentDisclaimerPopup').classList.remove('hidden');
+  }
+  function clearDisclaimerError() { document.getElementById('disclaimerCheck1Error').classList.add('hidden'); }
+  function continueAfterDisclaimer() {
+    const method = _pendingPaymentMethod;
+    if (!method) return;
+    const c1 = document.getElementById('disclaimerCheck1').checked;
+    if (!c1) { document.getElementById('disclaimerCheck1Error').classList.remove('hidden'); return; }
+    const c2 = document.getElementById('disclaimerCheck2').checked;
+    if (c2) { localStorage.setItem('cverve_disclaimer_skip_' + method, '1'); _disclaimerShown[method] = true; }
+    document.getElementById('paymentDisclaimerPopup').classList.add('hidden');
+    _applyPaymentMethod(method);
+    _pendingPaymentMethod = null;
+  }
+  function closeDisclaimerPopup() { document.getElementById('paymentDisclaimerPopup').classList.add('hidden'); _pendingPaymentMethod = null; }
+  function copyText(text, label) { navigator.clipboard.writeText(text).then(() => showMessage('success', `${label} copied!`)).catch(() => showMessage('error', 'Failed to copy')); }
+
+  async function submitPayment(method) {
+    const extracted = _screenshotState[method];
+    if (!extracted || !extracted.amount || (!extracted.senderName && !extracted.transactionId)) {
+      showMessage('error', 'Please upload your payment screenshot first.');
+      return;
+    }
+    const letterIdForThisPayment = _pendingLetterId;
+    const cvIdForThisPayment     = _pendingCvId;
+    if (!_pendingPlanChoice && !letterIdForThisPayment && !cvIdForThisPayment) {
+      showMessage('error', 'Please choose a CT pack first.');
+      return;
+    }
+    try { closePaymentPopup(); } catch(_) {}
+    showLoadingOverlay('Submitting payment…');
+    let _pmtRes, _pmtData;
+    try {
+      const reqBody = letterIdForThisPayment
+        ? { userId, sessionToken: getPw(), amount: extracted.amount, senderName: extracted.senderName, purpose: 'letter_single', letterId: letterIdForThisPayment, transactionId: extracted.transactionId, paymentMethod: method }
+        : cvIdForThisPayment
+        ? { userId, sessionToken: getPw(), amount: extracted.amount, senderName: extracted.senderName, purpose: 'cv_single', cvId: cvIdForThisPayment, transactionId: extracted.transactionId, paymentMethod: method }
+        : { userId, sessionToken: getPw(), amount: extracted.amount, senderName: extracted.senderName, chosenPlan: _pendingPlanChoice, transactionId: extracted.transactionId, paymentMethod: method };
+      _pmtRes  = await fetch('/.netlify/functions/process-payment', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(reqBody) });
+      _pmtData = await _pmtRes.json();
+    } catch (networkErr) { hideLoadingOverlay(); showNetworkErrorPopup(); return; }
+    hideLoadingOverlay();
+    try {
+      if (_pmtRes.ok && _pmtData.success) {
+        if (cvIdForThisPayment) {
+          checkUnpaidCvLockOnLoad(); // refresh the lock banner / price state now that a payment's in review
+          showMessage('success', _pmtData.message || 'We received your payment. We review it soon — check back here, your CV will become downloadable once verified.');
+        } else {
+          localStorage.setItem('cv_userBalance', String((parseFloat(localStorage.getItem('cv_userBalance')) || 0))); // unchanged until admin verifies — see receive-sms.js
+          showMessage('success', _pmtData.message || 'We received your payment. Our system will review it and add your CT within a few minutes.');
+        }
+      } else if (_pmtRes.status >= 500) {
+        showSystemErrorPopup();
+      } else {
+        showMessage('error', friendlyError(_pmtData.error || _pmtData.message, 'Payment submission failed.'));
+      }
+    } catch (uiErr) { console.error('submitPayment UI error:', uiErr); }
+  }
+
+  // ── "Your CV is saved" popup + single/package toggle ──────────────────
+  function applyLetterSavedItemLabels() {
+    const isCv = !!_lsCvId;
+    const price = isCv ? _cvPriceBirr : _letterPriceBirr;
+    const noun = isCv ? 'CV' : 'letter';
+    const titleEl = document.getElementById('letterSavedModalTitle');
+    if (titleEl) titleEl.textContent = `Your ${noun} is saved`;
+    const tabBtn = document.getElementById('lsTabSingleBtn');
+    if (tabBtn) tabBtn.textContent = `Pay for this ${noun}`;
+    const priceLine = document.getElementById('lsSingleTabPriceLine');
+    if (priceLine) priceLine.innerHTML = `Pay a flat <strong>${price} ETB</strong> and this one ${noun} becomes downloadable once verified.`;
+    const continueBtn = document.getElementById('lsSingleTabContinueBtn');
+    if (continueBtn) continueBtn.textContent = `Continue — ${price} ETB`;
+  }
+  function showCvSavedModal(cvId, customMessage) {
+    _lsLetterId = null; _pendingCvId = null;
+    _lsCvId = cvId; _lsTier = 'individual'; _lsPackId = null;
+    const tabsRow = document.getElementById('lsTabSingleBtn') ? document.getElementById('lsTabSingleBtn').parentElement : null;
+    if (tabsRow) tabsRow.style.display = ''; // undo openTopupPackPicker()'s single-tab hide, if it ran before this
+    applyLetterSavedItemLabels();
+    setLetterSavedTab('single');
+    const msgEl = document.getElementById('letterSavedModalMsg');
+    if (msgEl) msgEl.textContent = customMessage || `Don't worry, your CV is saved! You can pay ${_cvPriceBirr} birr to download it, or pay once in a package to use it for future CVs too — it's discounted and helps you in the future.`;
+    document.getElementById('letterSavedModal').classList.remove('hidden');
+    document.getElementById('letterSavedModal').style.zIndex = '10050';
+  }
+  function closeLetterSavedModal() { document.getElementById('letterSavedModal').classList.add('hidden'); }
+  function setLetterSavedTab(tab) {
+    const single = document.getElementById('lsSingleTab');
+    const pack   = document.getElementById('lsPackTab');
+    const tb1 = document.getElementById('lsTabSingleBtn');
+    const tb2 = document.getElementById('lsTabPackBtn');
+    if (tab === 'single') {
+      single.classList.remove('hidden'); pack.classList.add('hidden');
+      tb1.style.background = '#111827'; tb1.style.color = '#fff';
+      tb2.style.background = 'transparent'; tb2.style.color = '#6b7280';
+    } else {
+      single.classList.add('hidden'); pack.classList.remove('hidden');
+      tb2.style.background = '#111827'; tb2.style.color = '#fff';
+      tb1.style.background = 'transparent'; tb1.style.color = '#6b7280';
+      renderLsPackList();
+    }
+  }
+  function setLsTier(t) { _lsTier = t; _lsPackId = null; renderLsPackList(); }
+  function selectLsPack(id) { _lsPackId = id; renderLsPackList(); }
+  function renderLsPackList() {
+    const tabs = document.getElementById('lsPackTabs');
+    tabs.innerHTML = Object.keys(TOPUP_TIER_INFO).map(t => {
+      const on = t === _lsTier;
+      return `<button onclick="setLsTier('${t}')" style="flex:1;padding:7px 0;border-radius:999px;font-weight:700;font-size:0.75rem;cursor:pointer;border:1.5px solid ${on?'#0088CC':'#e5e7eb'};background:${on?'#0088CC':'transparent'};color:${on?'#fff':'#6b7280'};">${TOPUP_TIER_INFO[t].label}</button>`;
+    }).join('');
+    document.getElementById('lsPackList').innerHTML = TOPUP_PACKS.filter(p => p.tier === _lsTier).map(p => {
+      const sel = p.id === _lsPackId;
+      return `<div onclick="selectLsPack('${p.id}')" style="cursor:pointer;border:2px solid ${sel?'#0088CC':'#e5e7eb'};border-radius:10px;padding:9px 12px;display:flex;align-items:center;justify-content:space-between;font-size:0.8rem;"><span style="font-weight:700;">${p.label}</span><span style="font-weight:800;color:#0088CC;">${p.price} ETB</span></div>`;
+    }).join('');
+    const btn = document.getElementById('lsPackPayBtn');
+    const pk = TOPUP_PACKS.find(p => p.id === _lsPackId);
+    if (pk) { btn.disabled = false; btn.style.opacity = '1'; btn.style.cursor = 'pointer'; btn.textContent = `Pay ${pk.price} ETB — get ${pk.label}`; }
+    else { btn.disabled = true; btn.style.opacity = '0.5'; btn.style.cursor = 'not-allowed'; btn.textContent = 'Select a package'; }
+  }
+  function proceedLetterSingle() {
+    if (_lsCvId) { const id = _lsCvId; closeLetterSavedModal(); openCvPaymentPopup(id); return; }
+  }
+  function proceedLetterPackage() {
+    if (!_lsPackId) return;
+    const id = _lsPackId;
+    closeLetterSavedModal();
+    openPaymentPopup(id);
+  }
+  function payLetterLater() { closeLetterSavedModal(); checkUnpaidCvLockOnLoad(); }
+
+  async function openCvPaymentPopup(cvId) {
+    _pendingPlanChoice = null;
+    _pendingLetterId = null;
+    _pendingCvId = cvId;
+    const overlay = document.getElementById('paymentPopupOverlay');
+    const sheet   = document.getElementById('paymentPopupSheet');
+    const bg      = document.getElementById('paymentPopupBg');
+    const drag    = document.getElementById('paymentDragBar');
+    const isDesktop = window.innerWidth >= 768;
+    if (isDesktop) {
+      sheet.style.cssText = 'position:absolute;top:0;right:0;bottom:0;width:400px;border-radius:0;overflow-y:auto;transform:translateX(100%);transition:transform 0.3s ease-out;padding:24px;';
+      bg.style.cssText = 'display:none;';
+      if (drag) drag.style.display = 'none';
+    } else {
+      sheet.style.cssText = 'position:absolute;bottom:0;left:0;right:0;border-radius:24px 24px 0 0;transform:translateY(100%);transition:transform 0.3s ease-out;padding:24px 24px 32px;max-height:90vh;overflow-y:auto;';
+      bg.style.cssText = '';
+      if (drag) drag.style.display = '';
+    }
+    overlay.classList.remove('hidden');
+    requestAnimationFrame(() => { requestAnimationFrame(() => { sheet.style.transform = isDesktop ? 'translateX(0)' : 'translateY(0)'; }); });
+    paymentPopupVisible = true;
+    let hasPendingCvPayment = false;
+    try {
+      const res = await fetch('/.netlify/functions/process-payment', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId, checkOnly: true, purpose: 'cv_single', cvId })
+      });
+      const data = await res.json();
+      hasPendingCvPayment = !!(data && data.hasPending);
+    } catch (e) { hasPendingCvPayment = false; }
+    if (hasPendingCvPayment) showPendingPaymentNotice(); else showPaymentMethodChoice();
+  }
+
+  // ── "Top up" entry point (the 0-CT popup's "Top Up CT" button) — opens
+  // straight to the package picker, with no "pay for this CV/letter" tab
+  // since this isn't about any one item.
+  function openTopupPackPicker() {
+    _lsLetterId = null; _lsCvId = null; _lsTier = 'individual'; _lsPackId = null;
+    const titleEl = document.getElementById('letterSavedModalTitle');
+    if (titleEl) titleEl.textContent = 'Top up your balance';
+    const msgEl = document.getElementById('letterSavedModalMsg');
+    if (msgEl) msgEl.textContent = 'Choose a CT package below — it unlocks AI usage across CVs, letters and smart job finding.';
+    const tabsRow = document.getElementById('lsTabSingleBtn') ? document.getElementById('lsTabSingleBtn').parentElement : null;
+    if (tabsRow) tabsRow.style.display = 'none'; // no single-item tab to show here
+    setLetterSavedTab('packages');
+    document.getElementById('letterSavedModal').classList.remove('hidden');
+    document.getElementById('letterSavedModal').style.zIndex = '10050';
+  }
 </script>
 </body>
 </html>
