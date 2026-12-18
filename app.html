@@ -8192,6 +8192,7 @@
         function showCvSavedModal(cvId, customMessage) {
             _lsLetterId = null; _pendingCvId = null;
             _lsCvId = cvId; _lsTier = 'individual'; _lsPackId = null;
+            applyLetterSavedItemLabels();
             setLetterSavedTab('single');
             const msgEl = document.getElementById('letterSavedModalMsg');
             if (msgEl) {
@@ -8290,6 +8291,7 @@
 
         function showLetterSavedModal(letterId, customMessage) {
             _lsLetterId = letterId; _lsCvId = null; _lsTier = 'individual'; _lsPackId = null;
+            applyLetterSavedItemLabels();
             setLetterSavedTab('single');
             const msgEl = document.getElementById('letterSavedModalMsg');
             if (msgEl) {
@@ -8303,6 +8305,25 @@
         }
         function closeLetterSavedModal() {
             document.getElementById('letterSavedModal').classList.add('hidden');
+        }
+        // This modal is shared between letters (5 birr) and CVs (199 birr) —
+        // everything inside it that names a price or the word "letter" was
+        // previously hardcoded for the letter case, so a CV would show "Pay
+        // for this letter" / "5 ETB" even though the actual payment amount
+        // sent in the payment sheet afterward was already correct. This fills
+        // in every one of those labels from the right item type/price.
+        function applyLetterSavedItemLabels() {
+            const isCv = !!_lsCvId;
+            const price = isCv ? _cvPriceBirr : _letterPriceBirr;
+            const noun = isCv ? 'CV' : 'letter';
+            const titleEl = document.getElementById('letterSavedModalTitle');
+            if (titleEl) titleEl.textContent = `Your ${noun} is saved`;
+            const tabBtn = document.getElementById('lsTabSingleBtn');
+            if (tabBtn) tabBtn.textContent = `Pay for this ${noun}`;
+            const priceLine = document.getElementById('lsSingleTabPriceLine');
+            if (priceLine) priceLine.innerHTML = `Pay a flat <strong>${price} ETB</strong> and this one ${noun} becomes downloadable once verified.`;
+            const continueBtn = document.getElementById('lsSingleTabContinueBtn');
+            if (continueBtn) continueBtn.textContent = `Continue — ${price} ETB`;
         }
         function setLetterSavedTab(tab) {
             const single = document.getElementById('lsSingleTab');
@@ -10937,7 +10958,7 @@ document.addEventListener('DOMContentLoaded', function() {
     <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden dark:bg-gray-900" style="max-height:92vh;display:flex;flex-direction:column;">
         <div style="background:linear-gradient(135deg,#111827,#1f2937);padding:20px;flex-shrink:0;">
             <div class="flex items-center justify-between mb-1">
-                <h2 class="text-white font-bold text-base flex items-center gap-1.5"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/><path d="M2 13h20"/></svg> Your letter is saved</h2>
+                <h2 class="text-white font-bold text-base flex items-center gap-1.5"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/><path d="M2 13h20"/></svg> <span id="letterSavedModalTitle">Your letter is saved</span></h2>
                 <button onclick="closeLetterSavedModal()" class="text-white text-lg w-7 h-7 flex items-center justify-center rounded-full hover:bg-white hover:bg-opacity-20">✕</button>
             </div>
             <p id="letterSavedModalMsg" style="color:rgba(255,255,255,0.78);font-size:0.78rem;line-height:1.4;">Don't worry, your letter is saved! You can pay 5 birr to download it, or pay once in a package to use it for future letter generations too — it's discounted and helps you in the future.</p>
@@ -10948,8 +10969,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 <button id="lsTabPackBtn" onclick="setLetterSavedTab('packages')" style="flex:1;padding:8px 0;border-radius:999px;font-weight:700;font-size:0.78rem;cursor:pointer;border:1.5px solid #e5e7eb;">Packages</button>
             </div>
             <div id="lsSingleTab" class="flex flex-col gap-2">
-                <p class="text-xs text-gray-500 dark:text-gray-400">Pay a flat <strong>5 ETB</strong> and this one letter becomes downloadable once verified.</p>
-                <button onclick="proceedLetterSingle()" class="w-full py-3 rounded-full font-bold text-sm text-white cursor-pointer transition-all bg-indigo-600">Continue — 5 ETB</button>
+                <p id="lsSingleTabPriceLine" class="text-xs text-gray-500 dark:text-gray-400">Pay a flat <strong>5 ETB</strong> and this one letter becomes downloadable once verified.</p>
+                <button id="lsSingleTabContinueBtn" onclick="proceedLetterSingle()" class="w-full py-3 rounded-full font-bold text-sm text-white cursor-pointer transition-all bg-indigo-600">Continue — 5 ETB</button>
             </div>
             <div id="lsPackTab" class="hidden flex-col gap-2.5">
                 <p class="text-xs text-gray-500 dark:text-gray-400">Buying any CT package also unlocks every letter currently saved in your case — discounted, and useful for future letters and other features too.</p>
