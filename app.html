@@ -7361,11 +7361,7 @@
 
             renderBalanceDisplays(); // refresh pending badge in balance section
 
-            if (hasPendingPayment) {
-                showPendingPaymentNotice();
-            } else {
-                showPaymentMethodChoice();
-            }
+            showPaymentMethodChoice();
         }
 
         function showPendingPaymentNotice() {
@@ -8118,7 +8114,7 @@
                     // it opens the same Pay-this-letter / Packages prompt as
                     // trying to download it from the editor would.
                     actionHtml = `<div class="flex gap-2 mt-2">
-                        <button onclick="attemptCaseDownload('${l.letterId}')" style="flex:1;background:#111827;color:#fff;font-weight:700;font-size:0.75rem;padding:7px 0;border-radius:999px;border:none;cursor:pointer;">⬇ Download</button>
+                        <button onclick="attemptCaseDownload('${l.letterId}')" style="flex:1;background:#111827;color:#fff;font-weight:700;font-size:0.75rem;padding:7px 0;border-radius:999px;border:none;cursor:pointer;">Pay ${_letterPriceBirr} birr to download</button>
                         ${editBtn}
                     </div>`;
                 }
@@ -8230,18 +8226,7 @@
             paymentPopupVisible = true;
             localStorage.setItem('cv_popupOpen', 'payment');
 
-            let hasPendingCvPayment = false;
-            try {
-                const res = await fetch('/.netlify/functions/process-payment', {
-                    method: 'POST', headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ userId, checkOnly: true, purpose: 'cv_single', cvId })
-                });
-                const data = await res.json();
-                hasPendingCvPayment = !!(data && data.hasPending);
-            } catch (e) { hasPendingCvPayment = false; }
-
-            if (hasPendingCvPayment) showPendingPaymentNotice();
-            else showPaymentMethodChoice();
+            showPaymentMethodChoice();
         }
 
         async function removeCaseLetter(letterId) {
@@ -8332,12 +8317,12 @@
             const tb2 = document.getElementById('lsTabPackBtn');
             if (tab === 'single') {
                 single.classList.remove('hidden'); pack.classList.add('hidden');
-                tb1.style.background = '#111827'; tb1.style.color = '#fff';
-                tb2.style.background = 'transparent'; tb2.style.color = '#6b7280';
+                tb1.style.background = '#0088CC'; tb1.style.borderColor = '#0088CC'; tb1.style.color = '#fff';
+                tb2.style.background = 'transparent'; tb2.style.borderColor = '#9ca3af'; tb2.style.color = '#9ca3af';
             } else {
                 single.classList.add('hidden'); pack.classList.remove('hidden');
-                tb2.style.background = '#111827'; tb2.style.color = '#fff';
-                tb1.style.background = 'transparent'; tb1.style.color = '#6b7280';
+                tb2.style.background = '#0088CC'; tb2.style.borderColor = '#0088CC'; tb2.style.color = '#fff';
+                tb1.style.background = 'transparent'; tb1.style.borderColor = '#9ca3af'; tb1.style.color = '#9ca3af';
                 renderLsPackList();
             }
         }
@@ -8357,8 +8342,8 @@
             }).join('');
             const btn = document.getElementById('lsPackPayBtn');
             const pk = TOPUP_PACKS.find(p => p.id === _lsPackId);
-            if (pk) { btn.disabled = false; btn.style.opacity = '1'; btn.style.cursor = 'pointer'; btn.textContent = `Pay ${pk.price} ETB — get ${pk.label}`; }
-            else { btn.disabled = true; btn.style.opacity = '0.5'; btn.style.cursor = 'not-allowed'; btn.textContent = 'Select a package'; }
+            if (pk) { btn.disabled = false; btn.style.background = '#0088CC'; btn.style.color = '#fff'; btn.style.opacity = '1'; btn.style.cursor = 'pointer'; btn.textContent = `Pay ${pk.price} ETB — get ${pk.label}`; }
+            else { btn.disabled = true; btn.style.background = ''; btn.style.color = ''; btn.style.opacity = '0.6'; btn.style.cursor = 'not-allowed'; btn.textContent = 'Select a package'; }
         }
         function proceedLetterSingle() {
             if (_lsCvId) {
@@ -8412,18 +8397,7 @@
             paymentPopupVisible = true;
             localStorage.setItem('cv_popupOpen', 'payment');
 
-            let hasPendingLetterPayment = false;
-            try {
-                const res = await fetch('/.netlify/functions/process-payment', {
-                    method: 'POST', headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ userId, checkOnly: true, purpose: 'letter_single', letterId })
-                });
-                const data = await res.json();
-                hasPendingLetterPayment = !!(data && data.hasPending);
-            } catch (e) { hasPendingLetterPayment = false; }
-
-            if (hasPendingLetterPayment) showPendingPaymentNotice();
-            else showPaymentMethodChoice();
+            showPaymentMethodChoice();
         }
     </script>
     <style>
