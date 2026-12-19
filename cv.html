@@ -3473,7 +3473,16 @@
     overlay.classList.remove('hidden');
     requestAnimationFrame(() => { requestAnimationFrame(() => { sheet.style.transform = isDesktop ? 'translateX(0)' : 'translateY(0)'; }); });
     paymentPopupVisible = true;
-    showPaymentMethodChoice();
+    let hasPending = false;
+    try {
+      const res = await fetch('/.netlify/functions/process-payment', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId, checkOnly: true })
+      });
+      const data = await res.json();
+      hasPending = !!(data && data.hasPending);
+    } catch (e) { hasPending = false; }
+    if (hasPending) showPendingPaymentNotice(); else showPaymentMethodChoice();
   }
   function showPendingPaymentNotice() {
     ['payMethodChoice','payMethodTelebirr','payMethodCBE'].forEach(id => { const el = document.getElementById(id); if (el) el.classList.add('hidden'); });
@@ -3492,9 +3501,6 @@
   }
 
   function selectPaymentMethod(method) {
-    const skipKey = 'cverve_disclaimer_skip_' + method;
-    const skip = localStorage.getItem(skipKey) === '1' || _disclaimerShown[method];
-    if (!skip) { _pendingPaymentMethod = method; showPaymentDisclaimer(method); return; }
     _applyPaymentMethod(method);
   }
   function showPaymentMethodChoice() {
@@ -3750,7 +3756,16 @@
     overlay.classList.remove('hidden');
     requestAnimationFrame(() => { requestAnimationFrame(() => { sheet.style.transform = isDesktop ? 'translateX(0)' : 'translateY(0)'; }); });
     paymentPopupVisible = true;
-    showPaymentMethodChoice();
+    let hasPendingCvPayment = false;
+    try {
+      const res = await fetch('/.netlify/functions/process-payment', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId, checkOnly: true, purpose: 'cv_single', cvId })
+      });
+      const data = await res.json();
+      hasPendingCvPayment = !!(data && data.hasPending);
+    } catch (e) { hasPendingCvPayment = false; }
+    if (hasPendingCvPayment) showPendingPaymentNotice(); else showPaymentMethodChoice();
   }
 
   // ── "Top up" entry point (the 0-CT popup's "Top Up CT" button) — opens

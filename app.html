@@ -7361,7 +7361,11 @@
 
             renderBalanceDisplays(); // refresh pending badge in balance section
 
-            showPaymentMethodChoice();
+            if (hasPendingPayment) {
+                showPendingPaymentNotice();
+            } else {
+                showPaymentMethodChoice();
+            }
         }
 
         function showPendingPaymentNotice() {
@@ -7395,13 +7399,6 @@
         const _disclaimerShown = { telebirr: false, cbe: false };
 
         function selectPaymentMethod(method) {
-            const skipKey = 'cverve_disclaimer_skip_' + method;
-            const skip = localStorage.getItem(skipKey) === '1' || _disclaimerShown[method];
-            if (!skip) {
-                _pendingPaymentMethod = method;
-                showPaymentDisclaimer(method);
-                return;
-            }
             _applyPaymentMethod(method);
         }
 
@@ -8226,7 +8223,18 @@
             paymentPopupVisible = true;
             localStorage.setItem('cv_popupOpen', 'payment');
 
-            showPaymentMethodChoice();
+            let hasPendingCvPayment = false;
+            try {
+                const res = await fetch('/.netlify/functions/process-payment', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ userId, checkOnly: true, purpose: 'cv_single', cvId })
+                });
+                const data = await res.json();
+                hasPendingCvPayment = !!(data && data.hasPending);
+            } catch (e) { hasPendingCvPayment = false; }
+
+            if (hasPendingCvPayment) showPendingPaymentNotice();
+            else showPaymentMethodChoice();
         }
 
         async function removeCaseLetter(letterId) {
@@ -8397,7 +8405,18 @@
             paymentPopupVisible = true;
             localStorage.setItem('cv_popupOpen', 'payment');
 
-            showPaymentMethodChoice();
+            let hasPendingLetterPayment = false;
+            try {
+                const res = await fetch('/.netlify/functions/process-payment', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ userId, checkOnly: true, purpose: 'letter_single', letterId })
+                });
+                const data = await res.json();
+                hasPendingLetterPayment = !!(data && data.hasPending);
+            } catch (e) { hasPendingLetterPayment = false; }
+
+            if (hasPendingLetterPayment) showPendingPaymentNotice();
+            else showPaymentMethodChoice();
         }
     </script>
     <style>
