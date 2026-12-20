@@ -318,7 +318,7 @@
         oninput="autoGrowComposer(this)"></textarea>
       <!-- Attach ("+") sits on its own row below the text, not inline with it. -->
       <div class="flex items-center justify-between mt-1">
-        <button onclick="document.getElementById('fileInput').click()" class="w-8 h-8 flex-shrink-0 flex items-center justify-center rounded-full text-gray-500 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700" title="Attach document or photo" aria-label="Attach">
+        <button id="attachBtn" onclick="document.getElementById('fileInput').click()" class="w-8 h-8 flex-shrink-0 flex items-center justify-center rounded-full text-gray-500 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-30 disabled:cursor-not-allowed" title="Attach document or photo" aria-label="Attach">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14m-7-7h14"/></svg>
         </button>
         <input type="file" id="fileInput" class="hidden" accept="image/*,.pdf,.docx" multiple onchange="handleFilesSelected(event)">
@@ -786,8 +786,10 @@
   function showUnpaidCvBanner(message, unpaidCvId) {
     const composer = document.getElementById('composerInput');
     const sendBtn  = document.getElementById('sendBtn');
+    const attachBtn = document.getElementById('attachBtn');
     if (composer) { composer.disabled = true; composer.placeholder = 'Pay for your CV to continue…'; }
     if (sendBtn) sendBtn.disabled = true;
+    if (attachBtn) attachBtn.disabled = true;
 
     let banner = document.getElementById('unpaidCvBanner');
     if (!banner) {
@@ -810,8 +812,10 @@
   function hideUnpaidCvBanner() {
     const composer = document.getElementById('composerInput');
     const sendBtn  = document.getElementById('sendBtn');
+    const attachBtn = document.getElementById('attachBtn');
     if (composer) { composer.disabled = false; composer.placeholder = 'Message CVcase…'; }
     if (sendBtn) sendBtn.disabled = false;
+    if (attachBtn) attachBtn.disabled = false;
     const banner = document.getElementById('unpaidCvBanner');
     if (banner) banner.remove();
   }

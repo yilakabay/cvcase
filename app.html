@@ -6982,7 +6982,19 @@
 
         // ── Main Generate Letter ──────────────────────────────────────────────
         async function generateLetter() {
-            if (!(await checkLetterCaseBeforeGenerate())) return;
+            // Disable the button(s) immediately, before the async case-limit
+            // check even starts — otherwise a user who taps again while that
+            // network round trip is in flight (the button still looks
+            // untouched) fires generateLetter() a second time concurrently.
+            const earlyGenBtns = [
+                document.getElementById('generateLetterBtn'),
+                document.getElementById('sidebarGenerateBtn'),
+                ...document.querySelectorAll('button[onclick="dtGenerate()"]')
+            ].filter(Boolean);
+            if (earlyGenBtns.some(b => b.disabled)) return; // already in progress
+            earlyGenBtns.forEach(b => { b.disabled = true; });
+            const caseOk = await checkLetterCaseBeforeGenerate();
+            if (!caseOk) { earlyGenBtns.forEach(b => { b.disabled = false; }); return; }
             _editingCaseLetterId = null;
             relabelDownloadButtons('Download');
             // First collect any values typed into the missing-info inline panel
@@ -7052,7 +7064,7 @@
                 hasError = true;
             }
 
-            if (hasError) return;
+            if (hasError) { earlyGenBtns.forEach(b => { b.disabled = false; }); return; }
 
             // Show feedback the INSTANT the button is tapped, before the
             // plan-limit check even runs — there are three possible buttons
