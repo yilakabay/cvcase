@@ -6982,6 +6982,25 @@
         }
 
         // ── Main Generate Letter ──────────────────────────────────────────────
+        // Swaps a button's label for a small spinning ring + "Checking…" (or
+        // restores its original label), used so a tap is visibly registered
+        // during the pre-generation case-limit check rather than the button
+        // just looking untouched for however long that round trip takes.
+        function setGenerateBtnsBusy(buttons, busy) {
+            buttons.forEach(b => {
+                b.disabled = busy;
+                if (busy) {
+                    if (b.dataset.origLabel === undefined) b.dataset.origLabel = b.innerHTML;
+                    b.innerHTML = '<span class="inline-flex items-center justify-center gap-2">'
+                        + '<span class="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>'
+                        + '<span>Checking…</span></span>';
+                } else if (b.dataset.origLabel !== undefined) {
+                    b.innerHTML = b.dataset.origLabel;
+                    delete b.dataset.origLabel;
+                }
+            });
+        }
+
         async function generateLetter() {
             // Disable the button(s) immediately, before the async case-limit
             // check even starts — otherwise a user who taps again while that
@@ -6993,9 +7012,10 @@
                 ...document.querySelectorAll('button[onclick="dtGenerate()"]')
             ].filter(Boolean);
             if (earlyGenBtns.some(b => b.disabled)) return; // already in progress
-            earlyGenBtns.forEach(b => { b.disabled = true; });
+            setGenerateBtnsBusy(earlyGenBtns, true);
             const caseOk = await checkLetterCaseBeforeGenerate();
-            if (!caseOk) { earlyGenBtns.forEach(b => { b.disabled = false; }); return; }
+            if (!caseOk) { setGenerateBtnsBusy(earlyGenBtns, false); return; }
+            setGenerateBtnsBusy(earlyGenBtns, false);
             _editingCaseLetterId = null;
             relabelDownloadButtons('Download');
             // First collect any values typed into the missing-info inline panel
