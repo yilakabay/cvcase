@@ -3091,12 +3091,7 @@
             jlCvBase64 = null; jlCvFilename = null; jlCvExtractedText = null; jlCvExtracting = false;
             document.getElementById('jobLetterMissingFields').innerHTML = jobLetterMissingFieldsHtml();
 
-            const genBtn = document.getElementById('jobLetterGenerateBtn');
-            if (genBtn) {
-                genBtn.disabled = false;
-                genBtn.textContent = 'Generate Letter';
-                genBtn.classList.remove('opacity-70', 'cursor-not-allowed');
-            }
+            setJobLetterGenerateBtnBusy(false);
 
             document.getElementById('jobLetterModal').classList.remove('hidden');
         }
@@ -3267,9 +3262,26 @@
             JL_STEPS.forEach((_, i) => jlSetStepDone(i, prefix));
         }
 
+        // Shows a spinner + disables the button the instant it's tapped, and
+        // restores it — used both before the async case-limit check (so a
+        // second tap during that round trip does nothing instead of looking
+        // unresponsive) and on every validation/blocked early-return path.
+        function setJobLetterGenerateBtnBusy(busy) {
+            const btn = document.getElementById('jobLetterGenerateBtn');
+            const spinner = document.getElementById('jobLetterGenerateBtnSpinner');
+            const label = document.getElementById('jobLetterGenerateBtnLabel');
+            if (!btn) return;
+            btn.disabled = busy;
+            if (spinner) spinner.classList.toggle('hidden', !busy);
+            if (label) label.textContent = busy ? 'Checking…' : 'Generate Letter';
+        }
+
         async function generateLetterForJob() {
             if (!currentJobDetail) return;
-            if (!(await checkLetterCaseBeforeGenerate())) return;
+            if (document.getElementById('jobLetterGenerateBtn') && document.getElementById('jobLetterGenerateBtn').disabled) return; // already in progress
+            setJobLetterGenerateBtnBusy(true);
+            const caseOk = await checkLetterCaseBeforeGenerate();
+            if (!caseOk) { setJobLetterGenerateBtnBusy(false); return; }
             _editingCaseLetterId = null;
             relabelDownloadButtons('Download');
             const errEl = document.getElementById('jobLetterError');
@@ -3278,6 +3290,7 @@
             if (jlCvExtracting) {
                 errEl.textContent = 'Please wait for your CV to finish uploading.';
                 errEl.classList.remove('hidden');
+                setJobLetterGenerateBtnBusy(false);
                 return;
             }
 
@@ -3301,6 +3314,7 @@
                 errEl.textContent = 'Please enter your full name above.';
                 errEl.classList.remove('hidden');
                 (fullNameInput && fullNameInput.focus());
+                setJobLetterGenerateBtnBusy(false);
                 return;
             }
             if (!cvText || cvText.trim().length < 20) {
@@ -3308,27 +3322,18 @@
                     ? 'We saved your CV file, but couldn\'t read its text (likely a scanned image or handwritten content). Please try a clearer file.'
                     : 'Please upload your CV above so we can write the letter.';
                 errEl.classList.remove('hidden');
+                setJobLetterGenerateBtnBusy(false);
                 return;
             }
             if (!appDateRaw) {
                 errEl.textContent = 'Please choose a date of application.';
                 errEl.classList.remove('hidden');
+                setJobLetterGenerateBtnBusy(false);
                 return;
             }
 
             const appDate = new Date(appDateRaw + 'T00:00:00').toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
             const targetPosition = currentJobDetail.title + ' at ' + currentJobDetail.company;
-
-            // Show feedback the INSTANT the button is tapped, before the
-            // plan-limit check even runs — otherwise it looks unresponsive for
-            // however long that network round trip takes.
-            const jobLetterBtn = document.getElementById('jobLetterGenerateBtn');
-            const jobLetterBtnOriginalLabel = jobLetterBtn ? jobLetterBtn.textContent : null;
-            if (jobLetterBtn) {
-                jobLetterBtn.disabled = true;
-                jobLetterBtn.textContent = 'Processing…';
-                jobLetterBtn.classList.add('opacity-70', 'cursor-not-allowed');
-            }
 
             // No plan limit any more — the server checks the CT balance and charges
             // the real tokens after the letter is written.
@@ -3336,11 +3341,7 @@
             document.getElementById('jobLetterLoadingStep').classList.remove('hidden');
             jlBuildProgressUI();
             jlAdvanceStep(0);
-            if (jobLetterBtn) {
-                jobLetterBtn.disabled = false;
-                jobLetterBtn.textContent = jobLetterBtnOriginalLabel;
-                jobLetterBtn.classList.remove('opacity-70', 'cursor-not-allowed');
-            }
+            setJobLetterGenerateBtnBusy(false);
 
             try {
                 // Save any newly-entered profile fields / CV — same manage-profile partial-save
@@ -8863,7 +8864,10 @@
                 <textarea id="jobLetterExtraPrompt" rows="3" maxlength="1500" placeholder="Anything specific you want emphasized or included..." class="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300 bg-gray-50 dark:bg-gray-800 dark:border-gray-700"></textarea>
 
                 <p id="jobLetterError" class="text-xs text-red-500 mt-2 hidden"></p>
-                <button id="jobLetterGenerateBtn" onclick="generateLetterForJob()" class="w-full mt-5 bg-indigo-500 text-white py-2.5 rounded-full text-sm font-semibold hover:bg-indigo-600 transition-colors">Generate Letter</button>
+                <button id="jobLetterGenerateBtn" onclick="generateLetterForJob()" class="w-full mt-5 bg-indigo-500 text-white py-2.5 rounded-full text-sm font-semibold hover:bg-indigo-600 transition-colors disabled:opacity-70 disabled:cursor-not-allowed flex items-center justify-center gap-2">
+                    <span id="jobLetterGenerateBtnSpinner" class="hidden w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+                    <span id="jobLetterGenerateBtnLabel">Generate Letter</span>
+                </button>
             </div>
 
             <!-- Step 2: loading — small sequential step tracker (see jlAdvanceStep),
