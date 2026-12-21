@@ -843,7 +843,56 @@
       } else {
         hideUnpaidCvBanner();
       }
+      if (data && data.success && Array.isArray(data.cvs)) {
+        refreshCvBubblesLockState(data.cvs);
+      }
     } catch (e) { /* network hiccup — not fatal, the composer stays enabled and the server still enforces the lock on send */ }
+  }
+
+  // A CV's paid/unpaid state can change from OUTSIDE this chat entirely —
+  // the user pays or settles it from the case modal (on this page or on
+  // app.html), or an admin verifies the payment later. The chat bubble for
+  // that CV was rendered at whatever state existed at the time, so without
+  // this it would keep showing "Pay to download" forever until the whole
+  // page was reloaded. checkUnpaidCvLockOnLoad() already fetches the full,
+  // current list of this user's CVs (data.cvs) every time it runs — this
+  // walks that fresh list against whatever CV cards are actually on screen
+  // and flips any that just became paid, live, without re-rendering the chat.
+  function refreshCvBubblesLockState(cvs) {
+    const byId = {};
+    cvs.forEach(c => { byId[String(c.cvId)] = c.status; });
+    document.querySelectorAll('#chatLog [data-cv-id]').forEach(wrap => {
+      const cvId = wrap.dataset.cvId;
+      const status = byId[cvId];
+      const wasLocked = wrap.dataset.cvLocked === '1';
+      const nowLocked = status === 'unpaid'; // missing/deleted CVs are left as-is, not re-locked
+      if (status === undefined || wasLocked === nowLocked) return; // nothing changed
+      if (wasLocked && !nowLocked) {
+        wrap.dataset.cvLocked = '0';
+        const actions = wrap._cvCardActions;
+        if (actions) {
+          actions.innerHTML = '';
+          const openBtn = document.createElement('a');
+          openBtn.href = wrap._cvCardUrl; openBtn.target = '_blank';
+          openBtn.className = 'text-xs font-bold text-indigo-600 px-3 py-1.5 rounded-full border border-indigo-200 hover:bg-indigo-50 dark:hover:bg-gray-700';
+          openBtn.textContent = 'Open';
+          actions.appendChild(openBtn);
+          const dlBtn = document.createElement('a');
+          dlBtn.href = wrap._cvCardUrl; dlBtn.setAttribute('download', wrap._cvCardFilename);
+          dlBtn.className = 'text-xs font-bold text-white bg-indigo-600 px-3 py-1.5 rounded-full hover:bg-indigo-700';
+          dlBtn.textContent = 'Download';
+          actions.appendChild(dlBtn);
+        }
+        // Keep the saved session's own record in sync too, so a reload
+        // (which rebuilds these cards straight from displayLog) shows the
+        // unlocked state immediately rather than relying on this refresh
+        // to run again first.
+        if (currentSession && Array.isArray(currentSession.displayLog)) {
+          const entry = currentSession.displayLog.find(e => e.role === 'pdf' && e.pdfMeta && String(e.pdfMeta.cvId) === cvId);
+          if (entry) { entry.pdfMeta.cvLocked = false; saveSessionToServer(); }
+        }
+      }
+    });
   }
 
   function addBubble(role, text, files, recordToSession, overrideTs) {
@@ -2402,15 +2451,18 @@
 
     const actions = document.createElement('div');
     actions.className = 'flex items-center gap-2 flex-shrink-0';
-    // Viewing the CV in the browser's own PDF viewer is always allowed, paid
-    // or not — same as a letter's template preview. Only the actual
-    // Download action is gated behind payment, per the pay-per-CV model
-    // (see lib/cv-documents.js and cv-chat.mjs's finalize_pdf handling).
-    const openBtn = document.createElement('a');
-    openBtn.href = url; openBtn.target = '_blank';
-    openBtn.className = 'text-xs font-bold text-indigo-600 px-3 py-1.5 rounded-full border border-indigo-200 hover:bg-indigo-50 dark:hover:bg-gray-700';
-    openBtn.textContent = 'Open';
-    actions.appendChild(openBtn);
+    // An unpaid CV has NO "Open" button at all: an <a target="_blank"> to
+    // the raw PDF would let the browser's own viewer save/print/share the
+    // full file, which is exactly the download this is supposed to be
+    // gated behind. Open only ever appears once the CV is actually paid —
+    // viewing it then is harmless since downloading it already is too.
+    if (!cvLocked) {
+      const openBtn = document.createElement('a');
+      openBtn.href = url; openBtn.target = '_blank';
+      openBtn.className = 'text-xs font-bold text-indigo-600 px-3 py-1.5 rounded-full border border-indigo-200 hover:bg-indigo-50 dark:hover:bg-gray-700';
+      openBtn.textContent = 'Open';
+      actions.appendChild(openBtn);
+    }
 
     let dlBtn;
     if (cvLocked) {
@@ -2428,6 +2480,10 @@
     actions.appendChild(dlBtn);
     card.appendChild(actions);
     wrap.appendChild(card);
+    // Tagged so a later payment-status refresh (see refreshCvBubblesLockState
+    // below) can find and unlock this exact card without re-rendering the
+    // whole chat log.
+    if (cvId) { wrap.dataset.cvId = String(cvId); wrap.dataset.cvLocked = cvLocked ? '1' : '0'; wrap._cvCardActions = actions; wrap._cvCardUrl = url; wrap._cvCardFilename = filename; }
 
     const ts = document.createElement('div');
     ts.className = 'msg-timestamp text-[11px] text-gray-400 mt-1 ml-0.5';
@@ -3208,6 +3264,16 @@
     checkUnpaidCvLockOnLoad(); // the lock is global (any session), so this runs once here rather than per-session
   }
   fetchCustomCvTemplates(); // gallery-only cards posted via admin.html — see manage-cv-templates.js
+
+  // A CV payment is usually verified later (SMS auto-match, or an admin
+  // review) — minutes after the user submitted it, often while they're
+  // still sitting on this exact chat with the "Pay to download" card in
+  // front of them. Without polling, they'd have to reload the page to see
+  // it unlock. Same 30s cadence as app.html's pending-payment poll; only
+  // does real work when the tab is actually visible.
+  setInterval(() => {
+    if (document.visibilityState === 'visible') checkUnpaidCvLockOnLoad();
+  }, 30 * 1000);
 </script>
 
 <!-- ══════════════════════════════════════════════════════════════════════
