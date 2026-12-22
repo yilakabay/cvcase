@@ -61,7 +61,7 @@
 
 const {
   getDb, authenticate, errorResponse,
-  assertCanStart, assertCanDeliver,
+  assertCanStartForCv, assertCanDeliver,
   callAI, deductTokens,
   FEATURE_MODELS
 } = require('./lib/ai-billing');
@@ -240,7 +240,13 @@ exports.handler = async (event, context) => {
   try {
     db = await getDb();
     user = await authenticate(db, userId, sessionToken);
-    balance = assertCanStart(user); // balance must be > 0 — don't even ask Gemini to spend a token at 0
+    // assertCanStartForCv (not plain assertCanStart) — this whole function
+    // is the CV-chat attachment-reading path, so it's gated the exact same
+    // way as the main CV conversation turn in cv-chat.mjs: the signup
+    // bonus (lib/signup-bonus.js) must not fund any part of building a CV,
+    // including reading a file someone attached to that chat. A user whose
+    // only CT is the unspent bonus is treated as 0-balance here too.
+    balance = assertCanStartForCv(user); // must be > 0 (bonus excluded) — don't even ask Gemini to spend a token otherwise
   } catch (e) {
     return errorResponse(e, 'Something went wrong. Please try again.');
   }
