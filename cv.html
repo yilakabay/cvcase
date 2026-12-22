@@ -877,7 +877,7 @@
           openBtn.className = 'text-xs font-bold text-indigo-600 px-3 py-1.5 rounded-full border border-indigo-200 hover:bg-indigo-50 dark:hover:bg-gray-700';
           openBtn.textContent = 'Open';
           actions.appendChild(openBtn);
-          actions.appendChild(buildCvDownloadBtn(wrap._cvCardBase64, wrap._cvCardUrl, wrap._cvCardFilename));
+          actions.appendChild(buildCvDownloadBtn(wrap._cvCardBase64, wrap._cvCardUrl, wrap._cvCardFilename, cvId));
         }
         // Keep the saved session's own record in sync too, so a reload
         // (which rebuilds these cards straight from displayLog) shows the
@@ -2468,7 +2468,7 @@
       dlBtn.textContent = 'Pay to download';
       dlBtn.onclick = () => showCvSavedModal(cvId || null);
     } else {
-      dlBtn = buildCvDownloadBtn(base64, url, filename);
+      dlBtn = buildCvDownloadBtn(base64, url, filename, cvId);
     }
     actions.appendChild(dlBtn);
     card.appendChild(actions);
@@ -2578,20 +2578,39 @@
   // outside Telegram (works normally in any browser), or a button that
   // delivers the file to the bot chat when running inside Telegram, since a
   // blob-URL download silently does nothing there.
-  function buildCvDownloadBtn(base64, url, filename) {
+  function buildCvDownloadBtn(base64, url, filename, cvId) {
     if (isRunningInTelegram()) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'text-xs font-bold text-white bg-indigo-600 px-3 py-1.5 rounded-full hover:bg-indigo-700';
       btn.textContent = 'Download';
-      btn.onclick = () => sendPdfToTelegramBotFromCv(base64, filename);
+      btn.onclick = async () => {
+        const ok = await sendPdfToTelegramBotFromCv(base64, filename);
+        if (ok) removeCvFromCaseAfterDownload(cvId);
+      };
       return btn;
     }
     const a = document.createElement('a');
     a.href = url; a.setAttribute('download', filename);
     a.className = 'text-xs font-bold text-white bg-indigo-600 px-3 py-1.5 rounded-full hover:bg-indigo-700';
     a.textContent = 'Download';
+    a.addEventListener('click', () => removeCvFromCaseAfterDownload(cvId));
     return a;
+  }
+
+  // Mirrors app.html's own removeCvFromCaseAfterDownload — a paid CV is a
+  // one-time-use case entry, so once it's actually been downloaded from
+  // here (the live chat card), it should disappear from the case the same
+  // way it would if downloaded from there instead. This page has no case
+  // modal of its own to refresh, so it just fires the delete and leaves it
+  // at that — the next checkUnpaidCvLockOnLoad() poll (or opening the case
+  // on app.html) will reflect it being gone.
+  function removeCvFromCaseAfterDownload(cvId) {
+    if (!cvId) return;
+    fetch('/.netlify/functions/manage-cv-documents', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId: currentUserId, sessionToken: localStorage.getItem('cv_sessionToken') || '', action: 'delete', cvId })
+    }).catch(() => {});
   }
 
   async function sendPdfToTelegramBotFromCv(base64, filename) {

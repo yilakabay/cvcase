@@ -8199,16 +8199,35 @@
                     // whenever we're actually running inside Telegram.
                     if (isRunningInTelegram()) {
                         await sendPdfToTelegramBot(bytes.buffer, filename);
+                        removeCvFromCaseAfterDownload(cvId);
                         return;
                     }
                     const blob = new Blob([bytes], { type: 'application/pdf' });
                     const url = URL.createObjectURL(blob);
                     const a = Object.assign(document.createElement('a'), { href: url, download: filename });
                     document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
+                    removeCvFromCaseAfterDownload(cvId);
                     return;
                 }
             } catch (e) { /* fall through to the pay popup below */ }
             showCvSavedModal(cvId);
+        }
+
+        // A paid CV is a one-time-use case entry: once it's actually been
+        // downloaded (from here, or from the live chat card on cv.html —
+        // see that page's own copy of this same call), there's nothing left
+        // to keep it in the case for. Unlike a letter (which stays until the
+        // user manually removes it, since they may want to download it
+        // again from several devices), a CV auto-clears itself here per
+        // product decision. Uses the same 'delete' action the Remove button
+        // already calls — it's a no-op network call if it fails (the case
+        // list will just show it again next time it's opened), so this
+        // never blocks or interrupts the download that already succeeded.
+        function removeCvFromCaseAfterDownload(cvId) {
+            fetch('/.netlify/functions/manage-cv-documents', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ userId, sessionToken: getPw(), action: 'delete', cvId })
+            }).then(() => refreshLetterCase()).catch(() => {});
         }
 
         async function reportCvPayment(cvId) {
