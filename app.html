@@ -7722,23 +7722,23 @@
         // normal billed path and is never affected by any of this).
         async function checkLetterCaseBeforeGenerate() {
             if (userBalance > 0) return true;
-            try {
-                const res = await fetch('/.netlify/functions/manage-letters', {
-                    method: 'POST', headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ userId, sessionToken: getPw(), action: 'list' })
-                });
-                const data = await res.json();
-                if (data && data.success) {
-                    refreshLetterCaseFromData(data);
-                    const max = data.maxUnpaid || 3;
-                    if ((data.unpaidCount || 0) >= max) {
-                        showMessage('error', `You have ${data.unpaidCount} unpaid letter(s) waiting in your case. Please pay for one (or top up) before generating another.`);
-                        openCaseModal();
-                        return false;
-                    }
-                }
-            } catch (e) { /* if this pre-check itself fails, the server's own gate in generate-letter.js still catches it */ }
-            return true;
+            // Letter generation no longer has a free bypass at all (see
+            // generate-letter.js: assertCanStart(user) runs unconditionally
+            // now) — a 0-CT user can never successfully start a letter job,
+            // full stop. This used to fall through to the old "do they still
+            // have room among their 3 free unpaid letters" check below, which
+            // almost always said yes (new letters stopped being created for
+            // free, so the unpaid count rarely reaches the old cap) and let
+            // the caller build out the whole cosmetic step tracker — "Looking
+            // at your CV...", "Matching your CV with the job description...",
+            // "Writing your letter..." — before the real generate-letter call
+            // finally came back 402 and only then showed the top-up prompt.
+            // Short-circuit here instead, before any of that UI is shown, so
+            // "out of CT" is surfaced at the moment the button still reads
+            // "Checking…" — not after faking progress through steps that were
+            // never going to happen.
+            promptTopUp();
+            return false;
         }
 
         // "Download" button inside the case, for one specific saved letter —
