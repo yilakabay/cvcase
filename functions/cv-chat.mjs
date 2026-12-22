@@ -311,7 +311,7 @@ const {
 } = require('./lib/cv-documents');
 
 const {
-  callAI, getDb, authenticate, assertCanStart,
+  callAI, getDb, authenticate, assertCanStart, assertCanStartForCv,
   deductTokens, errorResponse, AIError,
   FEATURE_MODELS, MODEL_IDS
 } = require('./lib/ai-billing');
@@ -1320,7 +1320,14 @@ async function runTurn(event, emitPhase, handlerStarted) {
     }
 
     try {
-      assertCanStart(user);
+      // assertCanStartForCv (not the plain assertCanStart used everywhere
+      // else) — gated on tokens MINUS the unspent signup bonus, so a
+      // brand-new user whose only CT is that 50,000 welcome gift is
+      // treated as 0-balance here even though their raw tokens balance
+      // looks positive. The bonus is reserved for smart-finder/letters/
+      // fit-check (see BONUS_ELIGIBLE_FEATURES in lib/ai-billing.js) —
+      // letting it fund a CV would burn the whole gift on one document.
+      assertCanStartForCv(user);
     } catch (startErr) {
       const myCvDoc = await getCvDocumentForSession(db, body.userId, sessionId);
       if (myCvDoc && myCvDoc.status === 'paid') throw startErr; // no bypass left for this session — rule #3 above

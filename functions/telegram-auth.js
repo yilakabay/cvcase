@@ -202,6 +202,13 @@ exports.handler = async (event, context) => {
       sessionToken,
       balance:        0,            // legacy ETB field — unused
       tokens:         bonusAmount,  // CT balance — 50,000 welcome gift, or 0 if this identity already claimed it before
+      // How much of `tokens` is still the untouched welcome gift. Spent
+      // down by smart-finder/letter/fit-check usage (see deductTokens in
+      // lib/ai-billing.js); CV generation is deliberately not allowed to
+      // draw on it at all (see cv-chat.mjs's bypass gate) — the bonus is
+      // meant to let a new user try the cheaper features, not be burned on
+      // one CV with nothing left to show for it.
+      bonusTokensRemaining: bonusAmount,
       tokensMigrated: true,
       notifications,
       createdAt:      new Date(),

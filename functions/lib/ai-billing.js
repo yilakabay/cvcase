@@ -205,6 +205,42 @@ function assertCanStart(user) {
   return balance;
 }
 
+// ── Features the signup bonus (lib/signup-bonus.js, 50,000 CT) may be spent
+// on. CV generation is deliberately excluded by product decision: the
+// bonus is meant to let a brand-new user try the cheap/fast features
+// (smart-finder, letters, fit-check) without having to pay first — a CV
+// costs far more than the bonus can meaningfully cover, so letting it be
+// spent there would just burn the whole gift on one document with nothing
+// left over to actually explore the app with. See deductTokens below for
+// where this is enforced, and cv-chat.mjs's bypass gate for how a CV turn
+// is still allowed to proceed for free (via its own one-CV bypass) even
+// when the bonus makes the raw `tokens` balance look positive.
+const BONUS_ELIGIBLE_FEATURES = new Set(['SMART_FINDER', 'LETTER_GENERATION', 'FIT_CHECK']);
+
+// How much of this user's balance is actually usable for CV generation —
+// the raw balance minus whatever welcome-bonus CT is still unspent. A
+// brand-new user with only the 50,000 CT bonus and no top-up has 0 of
+// THIS, even though user.tokens itself is 50,000.
+function getCvEligibleBalance(user) {
+  const tokens = Math.max(0, Number(user.tokens) || 0);
+  const bonusRemaining = Math.max(0, Number(user.bonusTokensRemaining) || 0);
+  return Math.max(0, tokens - bonusRemaining);
+}
+
+// Same 0-balance gate as assertCanStart, but computed over
+// getCvEligibleBalance() instead of the raw balance — so a user whose only
+// CT is the unspent signup bonus is treated as having 0 for the purposes
+// of starting a CV turn, same public error shape as assertCanStart.
+function assertCanStartForCv(user) {
+  if (getCvEligibleBalance(user) <= 0) {
+    throw new AIError(402,
+      'You\'re out of CT. Please top up to continue.',
+      { code: 'INSUFFICIENT_TOKENS', tokenBalance: 0, topUp: true }
+    );
+  }
+  return getCvEligibleBalance(user);
+}
+
 // ── Balance gate AFTER we know the real cost, BEFORE handing back the answer ─
 // Rule: the user must have enough to cover the WHOLE real cost. If not, the
 // answer is discarded, nothing is charged, and the app shows Top Up.
@@ -384,11 +420,21 @@ async function deductTokens(db, userId, amount, meta) {
     return Math.max(0, Number(u && u.tokens) || 0);
   }
 
+  // Only the bonus-eligible features (see BONUS_ELIGIBLE_FEATURES above)
+  // ever shrink bonusTokensRemaining. A CV_CHAT charge leaves it untouched
+  // — cv-chat.mjs's own gate (assertCanStartForCv/getCvEligibleBalance)
+  // already guarantees a CV charge only ever happens when the balance
+  // beyond the protected bonus amount covers it, so this field staying put
+  // is exactly correct: the bonus was never the money that paid for it.
+  const isBonusEligible = BONUS_ELIGIBLE_FEATURES.has((meta && meta.feature) || '');
   const res = await db.collection('users').findOneAndUpdate(
     { phoneNumber: userId },
     [{
       $set: {
-        tokens:       { $max: [0, { $subtract: [{ $ifNull: ['$tokens', 0] }, charge] }] },
+        tokens: { $max: [0, { $subtract: [{ $ifNull: ['$tokens', 0] }, charge] }] },
+        ...(isBonusEligible ? {
+          bonusTokensRemaining: { $max: [0, { $subtract: [{ $ifNull: ['$bonusTokensRemaining', 0] }, charge] }] }
+        } : {}),
         lastActiveAt: new Date()
       }
     }],
@@ -628,7 +674,7 @@ function parseJsonLoose(text) {
 module.exports = {
   AIError, errorResponse,
   getDb, authenticate,
-  assertCanStart, assertCanDeliver,
+  assertCanStart, assertCanDeliver, assertCanStartForCv, getCvEligibleBalance,
   callAI, deductTokens, costFromUsage, logOperationalUsage,
   runBilledChat, parseJsonLoose, creditTokens,
   MODEL_IDS, MODEL_RATES, FEATURE_MODELS

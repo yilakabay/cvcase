@@ -131,6 +131,10 @@ exports.handler = async (event, context) => {
       sessionToken,
       balance:        0,            // legacy ETB field — unused
       tokens:         bonusAmount,  // CT balance — 50,000 welcome gift, or 0 if this identity already claimed it before
+      // See telegram-auth.js's identical field for why this is tracked
+      // separately from `tokens` — the welcome gift can be spent on
+      // smart-finder/letter/fit-check, never on CV generation.
+      bonusTokensRemaining: bonusAmount,
       tokensMigrated: true,
       notifications,
       createdAt:      new Date(),

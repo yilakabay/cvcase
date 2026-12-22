@@ -32,7 +32,6 @@
 
 const crypto = require('crypto');
 const { getDb, authenticate, assertCanStart, errorResponse } = require('./lib/ai-billing');
-const { MAX_UNPAID_LETTERS, countUnpaidLetters } = require('./lib/letters');
 
 exports.handler = async (event, context) => {
   context.callbackWaitsForEmptyEventLoop = false;
@@ -70,35 +69,20 @@ exports.handler = async (event, context) => {
     const db = await getDb();
     const user = await authenticate(db, userId, sessionToken);
 
-    // A user with 0 CT can still generate up to MAX_UNPAID_LETTERS letters
-    // for free — they just can't download (or send to the Telegram bot) any
-    // of them until paid for (see lib/letters.js's header comment for the
-    // whole flow). Only reached for a genuinely 0-balance user: anyone with
-    // ANY positive balance goes through the normal assertCanStart/billed
-    // path below exactly as before this feature existed.
-    const balance = Math.max(0, Number(user.tokens) || 0);
-    let freeBypass = false;
-    if (balance <= 0) {
-      const unpaidCount = await countUnpaidLetters(db, userId);
-      if (unpaidCount >= MAX_UNPAID_LETTERS) {
-        return {
-          statusCode: 402,
-          body: JSON.stringify({
-            error: `You have ${unpaidCount} unpaid letter(s) waiting in your case. Please pay for one (or top up) before generating another.`,
-            code: 'LETTER_CASE_FULL',
-            unpaidCount
-          })
-        };
-      }
-      freeBypass = true;
-    } else {
-      // Same "can't pay anything" gate runBilledChat would apply anyway —
-      // checked here too so a user with 0 CT gets an immediate, synchronous
-      // 402 instead of a job that will just error out a few seconds later.
-      // (Never actually throws in this branch since balance > 0, but kept
-      // for symmetry/clarity with every other AI-billed function.)
-      assertCanStart(user);
-    }
+    // Letter generation no longer has a 0-CT free-bypass: a user with no
+    // balance simply can't generate until they top up, exactly like every
+    // other AI-billed feature (smart-finder, fit-check). The old model —
+    // generate up to MAX_UNPAID_LETTERS for free, pay per-letter afterward
+    // — produced letters nobody had committed to pay for; removed per
+    // product decision. assertCanStart throws a 402 INSUFFICIENT_TOKENS
+    // here (caught below) when the balance is 0, which the client already
+    // knows how to handle (same response shape as every other feature).
+    // countUnpaidLetters/MAX_UNPAID_LETTERS (lib/letters.js) stay in use by
+    // manage-letters.js/the case UI so any letter generated under the old
+    // model can still be paid off or settled — this only stops NEW ones
+    // from being created for free.
+    assertCanStart(user);
+    const freeBypass = false;
 
     const jobId = crypto.randomUUID();
     await db.collection('letter_jobs').insertOne({
