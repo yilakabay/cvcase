@@ -8189,9 +8189,21 @@
                     const byteChars = atob(data.pdfBase64);
                     const byteNumbers = new Array(byteChars.length);
                     for (let i = 0; i < byteChars.length; i++) byteNumbers[i] = byteChars.charCodeAt(i);
-                    const blob = new Blob([new Uint8Array(byteNumbers)], { type: 'application/pdf' });
+                    const bytes = new Uint8Array(byteNumbers);
+                    const filename = data.filename || 'CV_Final.pdf';
+                    // Telegram's in-app browser has no filesystem access, so a
+                    // plain blob + <a download> silently does nothing there —
+                    // same issue this app already handles for letters (see
+                    // sendPdfToTelegramBot's own header comment). Route through
+                    // the bot-chat delivery path instead of a browser download
+                    // whenever we're actually running inside Telegram.
+                    if (isRunningInTelegram()) {
+                        await sendPdfToTelegramBot(bytes.buffer, filename);
+                        return;
+                    }
+                    const blob = new Blob([bytes], { type: 'application/pdf' });
                     const url = URL.createObjectURL(blob);
-                    const a = Object.assign(document.createElement('a'), { href: url, download: data.filename || 'CV_Final.pdf' });
+                    const a = Object.assign(document.createElement('a'), { href: url, download: filename });
                     document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
                     return;
                 }

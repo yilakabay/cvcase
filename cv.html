@@ -877,11 +877,7 @@
           openBtn.className = 'text-xs font-bold text-indigo-600 px-3 py-1.5 rounded-full border border-indigo-200 hover:bg-indigo-50 dark:hover:bg-gray-700';
           openBtn.textContent = 'Open';
           actions.appendChild(openBtn);
-          const dlBtn = document.createElement('a');
-          dlBtn.href = wrap._cvCardUrl; dlBtn.setAttribute('download', wrap._cvCardFilename);
-          dlBtn.className = 'text-xs font-bold text-white bg-indigo-600 px-3 py-1.5 rounded-full hover:bg-indigo-700';
-          dlBtn.textContent = 'Download';
-          actions.appendChild(dlBtn);
+          actions.appendChild(buildCvDownloadBtn(wrap._cvCardBase64, wrap._cvCardUrl, wrap._cvCardFilename));
         }
         // Keep the saved session's own record in sync too, so a reload
         // (which rebuilds these cards straight from displayLog) shows the
@@ -2472,10 +2468,7 @@
       dlBtn.textContent = 'Pay to download';
       dlBtn.onclick = () => showCvSavedModal(cvId || null);
     } else {
-      dlBtn = document.createElement('a');
-      dlBtn.href = url; dlBtn.setAttribute('download', filename);
-      dlBtn.className = 'text-xs font-bold text-white bg-indigo-600 px-3 py-1.5 rounded-full hover:bg-indigo-700';
-      dlBtn.textContent = 'Download';
+      dlBtn = buildCvDownloadBtn(base64, url, filename);
     }
     actions.appendChild(dlBtn);
     card.appendChild(actions);
@@ -2483,7 +2476,7 @@
     // Tagged so a later payment-status refresh (see refreshCvBubblesLockState
     // below) can find and unlock this exact card without re-rendering the
     // whole chat log.
-    if (cvId) { wrap.dataset.cvId = String(cvId); wrap.dataset.cvLocked = cvLocked ? '1' : '0'; wrap._cvCardActions = actions; wrap._cvCardUrl = url; wrap._cvCardFilename = filename; }
+    if (cvId) { wrap.dataset.cvId = String(cvId); wrap.dataset.cvLocked = cvLocked ? '1' : '0'; wrap._cvCardActions = actions; wrap._cvCardUrl = url; wrap._cvCardFilename = filename; wrap._cvCardBase64 = base64; }
 
     const ts = document.createElement('div');
     ts.className = 'msg-timestamp text-[11px] text-gray-400 mt-1 ml-0.5';
@@ -2556,6 +2549,77 @@
   }
   function base64ToBlob(base64, mime) {
     return new Blob([base64ToUint8Array(base64)], { type: mime });
+  }
+
+  // ── Telegram Mini App delivery ──────────────────────────────────────────
+  // Telegram's in-app browser has no filesystem access — a plain blob URL +
+  // <a download> silently does nothing there, which is exactly what made
+  // the "Download" button on a paid CV appear broken inside Telegram. The
+  // same problem already exists for letters on app.html, which solves it by
+  // delivering the file as a real message in the user's chat with the bot
+  // instead (send-telegram-file.js) — mirrored here for the CV chat page.
+  function isRunningInTelegram() {
+    try {
+      const wa = window.Telegram && window.Telegram.WebApp;
+      if (wa) {
+        if (wa.initData && wa.initData.length > 0) return true;
+        if (wa.platform && wa.platform !== 'unknown') return true;
+      }
+      if (/tgWebApp/i.test(location.hash) || /tgWebApp/i.test(location.search)) return true;
+    } catch (_) {}
+    return false;
+  }
+
+  // Mirrors app.html's own TELEGRAM_SEND_MAX_BYTES — see its comment there
+  // for why (Netlify's ~6MB buffered request cap, base64-inflated).
+  const TELEGRAM_SEND_MAX_BYTES = 4 * 1024 * 1024;
+
+  // The actual Download action for an unlocked CV card — a real <a download>
+  // outside Telegram (works normally in any browser), or a button that
+  // delivers the file to the bot chat when running inside Telegram, since a
+  // blob-URL download silently does nothing there.
+  function buildCvDownloadBtn(base64, url, filename) {
+    if (isRunningInTelegram()) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'text-xs font-bold text-white bg-indigo-600 px-3 py-1.5 rounded-full hover:bg-indigo-700';
+      btn.textContent = 'Download';
+      btn.onclick = () => sendPdfToTelegramBotFromCv(base64, filename);
+      return btn;
+    }
+    const a = document.createElement('a');
+    a.href = url; a.setAttribute('download', filename);
+    a.className = 'text-xs font-bold text-white bg-indigo-600 px-3 py-1.5 rounded-full hover:bg-indigo-700';
+    a.textContent = 'Download';
+    return a;
+  }
+
+  async function sendPdfToTelegramBotFromCv(base64, filename) {
+    const approxBytes = Math.floor(base64.length * 0.75);
+    if (approxBytes > TELEGRAM_SEND_MAX_BYTES) {
+      showMessage('error', 'This CV is too large to send through Telegram. Please open the full web version to download it.');
+      return false;
+    }
+    showLoadingOverlay('Sending to Telegram…');
+    try {
+      const storedPw = localStorage.getItem('cv_sessionToken') || '';
+      const res = await fetch('/.netlify/functions/send-telegram-file', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: currentUserId, sessionToken: storedPw, fileBase64: base64, filename })
+      });
+      const data = await res.json().catch(() => null);
+      hideLoadingOverlay();
+      if (!res.ok || !data || !data.success) {
+        showMessage('error', (data && data.error) || 'Could not send to Telegram. Please try again.');
+        return false;
+      }
+      showMessage('success', 'Sent! Check your chat with the bot to download it.');
+      return true;
+    } catch (err) {
+      hideLoadingOverlay();
+      showMessage('error', 'Network error. Please try again.');
+      return false;
+    }
   }
 
   // User decision (2026-11-30): the built-in thumbnails below were removed
