@@ -1699,41 +1699,59 @@
             }
         }
 
+        // Boxed card toast (icon + message + dismiss "X"), same look for every
+        // type — success (green), error (red) and warning (amber) all get the
+        // same white rounded card with a colored icon, just like the native
+        // "You're offline" card this was modeled on. Stays up noticeably
+        // longer than the old thin strip (8s instead of 4.8s) and the user
+        // can always close it early with the X, instead of only ever being
+        // able to wait it out.
         function showMessage(type, message) {
             const container = document.getElementById('toastContainer');
             const toast = document.createElement('div');
-            // Style by type
             const isSuccess = type === 'success';
             const isError   = type === 'error';
-            const borderColor = isSuccess ? '#10b981' : isError ? '#ef4444' : '#f59e0b';
-            const dotColor    = isSuccess ? '#10b981' : isError ? '#ef4444' : '#f59e0b';
+            const accentColor = isSuccess ? '#10b981' : isError ? '#ef4444' : '#f59e0b';
+            // Check-circle (success) / exclamation-circle (error) / exclamation-triangle (warning) —
+            // same glyph family as the rest of the app's outline icons.
+            const iconPath = isSuccess
+                ? '<path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75l2.25 2.25 4.5-4.5M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>'
+                : isError
+                ? '<path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m0 3.75h.008M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>'
+                : '<path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.75 16.126zM12 15.75h.007v.008H12v-.008z"/>';
             toast.style.cssText = `
-                display:flex;align-items:flex-start;gap:8px;
+                display:flex;align-items:flex-start;gap:10px;
                 background:#fff;
                 border:1px solid #e5e7eb;
-                border-left:3px solid ${borderColor};
-                border-radius:8px;
-                box-shadow:0 2px 8px rgba(0,0,0,0.08);
-                padding:9px 12px 9px 10px;
+                border-radius:14px;
+                box-shadow:0 8px 24px rgba(0,0,0,0.14);
+                padding:13px 12px 13px 14px;
                 pointer-events:auto;
                 opacity:0;
-                transform:translateX(18px);
+                transform:translateY(-8px);
                 transition:opacity 0.2s ease,transform 0.2s ease;
-                max-width:260px;
+                max-width:320px;
+                width:100%;
                 word-break:break-word;
             `;
-            const textColor = isSuccess ? '#059669' : isError ? '#ef4444' : '#b45309';
             toast.innerHTML = `
-                <span style="width:7px;height:7px;border-radius:50%;background:${dotColor};flex-shrink:0;margin-top:4px;"></span>
-                <span style="font-size:0.78rem;font-weight:500;color:${textColor};line-height:1.4;">${message}</span>
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="${accentColor}" stroke-width="1.8" style="width:22px;height:22px;flex-shrink:0;margin-top:1px;">${iconPath}</svg>
+                <span style="flex:1;font-size:0.85rem;font-weight:600;color:#1f2937;line-height:1.45;padding-top:1px;">${message}</span>
+                <button type="button" aria-label="Dismiss" class="toast-dismiss-btn" style="flex-shrink:0;background:none;border:none;cursor:pointer;color:#9ca3af;padding:2px;line-height:0;margin:-2px -2px 0 0;">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:16px;height:16px;"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
             `;
             container.appendChild(toast);
-            requestAnimationFrame(() => { toast.style.opacity='1'; toast.style.transform='translateX(0)'; });
-            setTimeout(() => {
+            let hideTimer;
+            const dismiss = () => {
+                clearTimeout(hideTimer);
                 toast.style.opacity='0';
-                toast.style.transform='translateX(18px)';
+                toast.style.transform='translateY(-8px)';
                 setTimeout(() => toast.remove(), 220);
-            }, 4800);
+            };
+            toast.querySelector('.toast-dismiss-btn').addEventListener('click', dismiss);
+            requestAnimationFrame(() => { toast.style.opacity='1'; toast.style.transform='translateY(0)'; });
+            hideTimer = setTimeout(dismiss, 8000);
         }
 
         // Custom app-level confirm dialog (replaces browser confirm())
@@ -8645,7 +8663,7 @@
 </svg>
 
 <!-- Toast notifications -->
-<div id="toastContainer" class="fixed top-16 right-3 flex flex-col gap-2 pointer-events-none" style="z-index:9999;max-width:260px;"></div>
+<div id="toastContainer" class="fixed top-16 right-3 flex flex-col gap-2 pointer-events-none" style="z-index:9999;max-width:320px;"></div>
 
 <!-- Loading Overlay -->
 <div id="loadingOverlay" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[9997]">
