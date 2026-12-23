@@ -239,6 +239,10 @@
         <svg class="w-4 h-4 text-indigo-500 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
         <span>Letter Templates</span>
       </button>
+      <button class="sidebar-nav-item" onclick="openActionPage('bonuscampaign')">
+        <svg class="w-4 h-4 text-amber-500 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v13M12 8a3 3 0 100-6 3 3 0 000 6zm0 0a3 3 0 110-6 3 3 0 010 6zM5 11h14a1 1 0 011 1v3a1 1 0 01-1 1H5a1 1 0 01-1-1v-3a1 1 0 011-1zm1 5h12v4a1 1 0 01-1 1H7a1 1 0 01-1-1v-4z"/></svg>
+        <span>Signup Bonus</span>
+      </button>
     </div><!-- /sidebar-body -->
   </div><!-- /adminSidebar -->
 
@@ -682,6 +686,77 @@
         </div>
       </div>
 
+      <!-- Signup Bonus — an admin-controlled, budget-capped CT grant given
+           to every brand-new account. See lib/signup-bonus.js for how the
+           budget is atomically reserved per signup, and
+           admin-bonus-campaign.js for the actions this page calls. -->
+      <div id="page-bonuscampaign" class="action-page-section">
+        <p class="text-sm text-gray-500 mb-3">Set the welcome CT gift every brand-new user gets, and cap it with a total budget. Once the budget runs out (or you close it early), new signups get no bonus until you open a new one.</p>
+
+        <div id="bcNoActive" class="hidden bg-white rounded-xl border border-gray-200 p-4 mb-4 text-center">
+          <p class="text-sm text-gray-500 mb-3">No active campaign right now — new signups get 0 CT.</p>
+        </div>
+
+        <div id="bcActiveCard" class="hidden bg-white rounded-xl border border-gray-200 p-3 mb-4">
+          <div class="flex items-center justify-between mb-3">
+            <p class="text-[10px] font-bold uppercase tracking-wide text-gray-400">Active Campaign</p>
+            <span class="text-[10px] font-bold uppercase tracking-wide text-emerald-600">● Live</span>
+          </div>
+          <div class="grid grid-cols-2 gap-3 mb-3">
+            <div>
+              <p class="text-[10px] font-bold uppercase tracking-wide text-gray-400">Per New User</p>
+              <p id="bc-amountPerUser" class="text-xl font-bold text-amber-500 mt-1">–</p>
+            </div>
+            <div>
+              <p class="text-[10px] font-bold uppercase tracking-wide text-gray-400">Users Granted</p>
+              <p id="bc-usersGranted" class="text-xl font-bold text-gray-800 mt-1">–</p>
+            </div>
+            <div>
+              <p class="text-[10px] font-bold uppercase tracking-wide text-gray-400">Budget Spent</p>
+              <p id="bc-budgetSpent" class="text-xl font-bold text-indigo-600 mt-1">–</p>
+            </div>
+            <div>
+              <p class="text-[10px] font-bold uppercase tracking-wide text-gray-400">Budget Remaining</p>
+              <p id="bc-budgetRemaining" class="text-xl font-bold text-emerald-600 mt-1">–</p>
+            </div>
+          </div>
+          <p class="text-[11px] text-gray-400 mb-3">Total budget: <strong id="bc-budgetTotal" class="text-gray-600">–</strong></p>
+
+          <div class="border-t border-gray-100 pt-3 space-y-2 mb-3">
+            <p class="text-xs font-semibold text-gray-600">Adjust while live</p>
+            <input type="number" id="bcUpdateAmount" step="1" placeholder="New CT amount per user (optional)"
+              class="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400 bg-white">
+            <input type="number" id="bcUpdateBudget" step="1" placeholder="New total budget (optional)"
+              class="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400 bg-white">
+            <button onclick="doUpdateBonusCampaign()" class="w-full bg-amber-500 text-white py-2 rounded-full text-sm font-semibold hover:bg-amber-600 transition-colors">Save Changes</button>
+          </div>
+
+          <button onclick="doCloseBonusCampaign()" class="w-full bg-red-50 text-red-600 border border-red-200 text-xs font-bold px-3 py-2.5 rounded-lg hover:bg-red-100 transition-colors">Close Campaign Now</button>
+        </div>
+
+        <div id="bcCreateCard" class="bg-white rounded-xl border border-gray-200 p-3 mb-4">
+          <p class="text-[10px] font-bold uppercase tracking-wide text-gray-400 mb-2">Start a New Campaign</p>
+          <div class="space-y-2">
+            <input type="number" id="bcNewAmount" step="1" placeholder="CT per new user (e.g. 50000)"
+              class="w-full px-3 py-2.5 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400 bg-white">
+            <input type="number" id="bcNewBudget" step="1" placeholder="Total budget (e.g. 50000000)"
+              class="w-full px-3 py-2.5 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-amber-400 bg-white">
+          </div>
+          <button onclick="doCreateBonusCampaign()" id="bcCreateBtn"
+            class="w-full mt-3 bg-amber-500 text-white py-2.5 px-4 rounded-full text-sm font-semibold hover:bg-amber-600 transition-colors shadow-sm">
+            Start Campaign
+          </button>
+        </div>
+
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-semibold text-gray-600">Past campaigns</span>
+          <button onclick="loadBonusCampaign()" class="text-xs text-indigo-600 hover:underline font-medium">↻ Refresh</button>
+        </div>
+        <div id="bcHistoryList" class="space-y-2">
+          <p class="text-xs text-gray-400 italic">Loading…</p>
+        </div>
+      </div>
+
     </div><!-- /actionPageBody -->
   </div><!-- /actionPage -->
 
@@ -752,7 +827,8 @@
     jobs:     'Job Postings',
     refunds:  'Refunds',
     cvtemplates: 'CV Templates',
-    lettertemplates: 'Letter Templates'
+    lettertemplates: 'Letter Templates',
+    bonuscampaign: 'Signup Bonus'
   };
 
   function openActionPage(key) {
@@ -771,6 +847,7 @@
     if (key === 'refunds')  loadRefunds();
     if (key === 'cvtemplates') loadCvTemplates();
     if (key === 'lettertemplates') loadLetterTemplates();
+    if (key === 'bonuscampaign') loadBonusCampaign();
   }
 
   function closeActionPage() {
@@ -1299,6 +1376,137 @@
       if (lookupId === userId) doLookupUser();
     } catch {
       showToast('CT change failed. Please try again.', 'error');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  // ── Signup Bonus Campaign ───────────────────────────────────────────────
+
+  function renderBonusCampaign(active, history) {
+    document.getElementById('bcNoActive').classList.toggle('hidden', !!active);
+    document.getElementById('bcActiveCard').classList.toggle('hidden', !active);
+    document.getElementById('bcCreateCard').classList.toggle('hidden', !!active);
+
+    if (active) {
+      document.getElementById('bc-amountPerUser').textContent    = fmtCT(active.amountPerUser);
+      document.getElementById('bc-usersGranted').textContent     = (active.usersGranted || 0).toLocaleString();
+      document.getElementById('bc-budgetSpent').textContent      = fmtCT(active.budgetSpent);
+      document.getElementById('bc-budgetRemaining').textContent  = fmtCT(active.budgetRemaining);
+      document.getElementById('bc-budgetTotal').textContent      = fmtCT(active.budgetTotal);
+      document.getElementById('bcUpdateAmount').value = '';
+      document.getElementById('bcUpdateBudget').value = '';
+    }
+
+    const historyEl = document.getElementById('bcHistoryList');
+    if (!history || history.length === 0) {
+      historyEl.innerHTML = '<p class="text-xs text-gray-400 italic">No closed campaigns yet.</p>';
+    } else {
+      const reasonLabel = { manual: 'Closed manually', budget_exhausted: 'Budget exhausted' };
+      historyEl.innerHTML = history.map(c => `
+        <div class="bg-white rounded-xl border border-gray-200 p-3">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-sm font-semibold text-gray-700">${fmtCT(c.amountPerUser)} / user</span>
+            <span class="text-[10px] font-bold uppercase tracking-wide text-gray-400">${reasonLabel[c.closedReason] || 'Closed'}</span>
+          </div>
+          <p class="text-xs text-gray-500">${(c.usersGranted || 0).toLocaleString()} users granted · ${fmtCT(c.budgetSpent)} of ${fmtCT(c.budgetTotal)} spent</p>
+          <p class="text-[10px] text-gray-400 mt-1">${c.closedAt ? new Date(c.closedAt).toLocaleString() : ''}</p>
+        </div>
+      `).join('');
+    }
+  }
+
+  async function loadBonusCampaign() {
+    document.getElementById('bcHistoryList').innerHTML = '<p class="text-xs text-gray-400 italic">Loading…</p>';
+    try {
+      const { ok, data } = await api('admin-bonus-campaign', { token: adminToken, action: 'get' });
+      if (!ok) {
+        if (data.error && data.error.includes('Unauthorized')) { doLogout(); return; }
+        showToast(data.error || 'Could not load the signup bonus campaign', 'error');
+        return;
+      }
+      renderBonusCampaign(data.active, data.history);
+    } catch {
+      showToast('Could not load the signup bonus campaign. Please try again.', 'error');
+    }
+  }
+
+  async function doCreateBonusCampaign() {
+    const amountPerUser = Math.trunc(Number(document.getElementById('bcNewAmount').value));
+    const budgetTotal   = Math.trunc(Number(document.getElementById('bcNewBudget').value));
+    if (!Number.isFinite(amountPerUser) || amountPerUser <= 0) { showToast('Enter a positive CT amount per new user.', 'error'); return; }
+    if (!Number.isFinite(budgetTotal) || budgetTotal < amountPerUser) { showToast('Budget must be at least the per-user amount.', 'error'); return; }
+    if (!confirm(`Start a campaign granting ${fmtCT(amountPerUser)} to each new user, up to a total of ${fmtCT(budgetTotal)}?`)) return;
+
+    setLoading(true);
+    try {
+      const { ok, data } = await api('admin-bonus-campaign', { token: adminToken, action: 'create', amountPerUser, budgetTotal });
+      if (!ok) {
+        if (data.error && data.error.includes('Unauthorized')) { doLogout(); return; }
+        showToast(data.error || 'Could not start the campaign', 'error');
+        return;
+      }
+      showToast('Signup bonus campaign started.', 'success');
+      document.getElementById('bcNewAmount').value = '';
+      document.getElementById('bcNewBudget').value = '';
+      loadBonusCampaign();
+    } catch {
+      showToast('Could not start the campaign. Please try again.', 'error');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function doUpdateBonusCampaign() {
+    const amountRaw  = document.getElementById('bcUpdateAmount').value;
+    const budgetRaw  = document.getElementById('bcUpdateBudget').value;
+    const payload = { token: adminToken, action: 'update' };
+    if (amountRaw !== '') {
+      const amountPerUser = Math.trunc(Number(amountRaw));
+      if (!Number.isFinite(amountPerUser) || amountPerUser <= 0) { showToast('Enter a positive CT amount per new user.', 'error'); return; }
+      payload.amountPerUser = amountPerUser;
+    }
+    if (budgetRaw !== '') {
+      const budgetTotal = Math.trunc(Number(budgetRaw));
+      if (!Number.isFinite(budgetTotal)) { showToast('Enter a valid budget.', 'error'); return; }
+      payload.budgetTotal = budgetTotal;
+    }
+    if (payload.amountPerUser === undefined && payload.budgetTotal === undefined) {
+      showToast('Enter a new amount and/or budget to update.', 'error');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const { ok, data } = await api('admin-bonus-campaign', payload);
+      if (!ok) {
+        if (data.error && data.error.includes('Unauthorized')) { doLogout(); return; }
+        showToast(data.error || 'Could not update the campaign', 'error');
+        return;
+      }
+      showToast('Campaign updated.', 'success');
+      loadBonusCampaign();
+    } catch {
+      showToast('Could not update the campaign. Please try again.', 'error');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function doCloseBonusCampaign() {
+    if (!confirm('Close the active signup bonus campaign now? New signups will get no bonus until you start a new campaign.')) return;
+    setLoading(true);
+    try {
+      const { ok, data } = await api('admin-bonus-campaign', { token: adminToken, action: 'close' });
+      if (!ok) {
+        if (data.error && data.error.includes('Unauthorized')) { doLogout(); return; }
+        showToast(data.error || 'Could not close the campaign', 'error');
+        return;
+      }
+      showToast('Campaign closed.', 'success');
+      loadBonusCampaign();
+    } catch {
+      showToast('Could not close the campaign. Please try again.', 'error');
     } finally {
       setLoading(false);
     }
