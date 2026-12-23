@@ -168,6 +168,33 @@
     50%, 68% { transform: translate(0,0) scale(0); }
     100%     { transform: translate(0, -7px) scale(1); }
   }
+
+  /* ── CV page-preview skeleton ──────────────────────────────────────────
+     Stand-in for the rendered PDF page (see addPdfBubble's previewWrap)
+     while pdf.js is working and, briefly, for one extra paint cycle after
+     it finishes — on some slower/older Android webviews a <canvas> drawn
+     inside a scrolling chat can get caught mid-paint (a half-drawn page,
+     fixed by reloading), so the skeleton is kept up rather than risk
+     showing that. Lines of varying width imply a document without
+     pretending to BE one. */
+  .cv-skeleton-bar {
+    background: linear-gradient(90deg, #eef0f3 25%, #f8f9fb 37%, #eef0f3 63%);
+    background-size: 400% 100%;
+    animation: cvSkeletonShimmer 1.4s ease-in-out infinite;
+  }
+  html.dark .cv-skeleton-bar {
+    background: linear-gradient(90deg, #2a2a30 25%, #35353c 37%, #2a2a30 63%);
+    background-size: 400% 100%;
+  }
+  @keyframes cvSkeletonShimmer {
+    0%   { background-position: 100% 50%; }
+    100% { background-position: 0 50%; }
+  }
+  .cv-preview-canvas-wrap {
+    opacity: 0;
+    transition: opacity .25s ease-out;
+  }
+  .cv-preview-canvas-wrap.cv-preview-ready { opacity: 1; }
 </style>
 </head>
 <body class="h-screen flex flex-col">
@@ -2402,12 +2429,31 @@
     // everywhere. Sized to A4's real portrait ratio (1 : 1.4142) so the
     // preview is the actual shape of the page, not a cropped rectangle.
     const previewWrap = document.createElement('div');
-    previewWrap.className = 'w-full max-w-xs rounded-2xl overflow-hidden border border-gray-200 dark:border-gray-700 shadow-sm bg-white flex items-center justify-center';
+    previewWrap.className = 'relative w-full max-w-xs rounded-2xl overflow-hidden border border-gray-200 dark:border-gray-700 shadow-sm bg-white flex items-center justify-center';
     previewWrap.style.cssText = 'aspect-ratio:1/1.4142;';
-    const previewLoading = document.createElement('div');
-    previewLoading.className = 'text-xs text-gray-300';
-    previewLoading.textContent = 'Loading preview…';
-    previewWrap.appendChild(previewLoading);
+
+    // Skeleton stand-in: a handful of shimmering lines in roughly a
+    // resume's shape (a short "name" bar, then paragraph-width lines),
+    // covering the whole card until the real preview is confirmed fully
+    // painted. Absolutely positioned so it can sit UNDER the canvas and
+    // fade out independently, rather than being swapped out for it.
+    const skeleton = document.createElement('div');
+    skeleton.className = 'absolute inset-0 w-full h-full p-4 flex flex-col gap-2.5';
+    skeleton.innerHTML = `
+      <div class="h-3 w-2/5 rounded cv-skeleton-bar"></div>
+      <div class="h-2 w-4/5 rounded cv-skeleton-bar mt-2"></div>
+      <div class="h-2 w-3/5 rounded cv-skeleton-bar"></div>
+      <div class="h-2 w-full rounded cv-skeleton-bar mt-3"></div>
+      <div class="h-2 w-full rounded cv-skeleton-bar"></div>
+      <div class="h-2 w-5/6 rounded cv-skeleton-bar"></div>
+      <div class="h-2 w-full rounded cv-skeleton-bar mt-3"></div>
+      <div class="h-2 w-2/3 rounded cv-skeleton-bar"></div>
+    `;
+    previewWrap.appendChild(skeleton);
+
+    const canvasWrap = document.createElement('div');
+    canvasWrap.className = 'cv-preview-canvas-wrap absolute inset-0 w-full h-full flex items-center justify-center';
+    previewWrap.appendChild(canvasWrap);
     wrap.appendChild(previewWrap);
 
     (async () => {
@@ -2424,12 +2470,23 @@
         canvas.height = viewport.height;
         canvas.style.cssText = 'width:100%;height:100%;object-fit:contain;display:block;';
         await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
-        previewWrap.innerHTML = '';
-        previewWrap.appendChild(canvas);
+        canvasWrap.appendChild(canvas);
+        // The render promise resolving only means the draw calls were
+        // issued, not that the browser has actually composited that frame
+        // to the screen yet — on a scrolling chat log that gap is where a
+        // half-drawn page could flash by. Two animation-frame ticks (one
+        // for layout/paint, one for compositing) plus a short buffer give
+        // the browser a guaranteed full cycle before the canvas is faded
+        // in; the shimmering skeleton stays visible underneath the whole
+        // time, so there is never a moment with nothing or a broken frame.
+        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+        await new Promise(r => setTimeout(r, 60));
+        canvasWrap.classList.add('cv-preview-ready');
+        setTimeout(() => skeleton.remove(), 260); // after the fade-in transition finishes
       } catch (e) {
         // If pdf.js genuinely can't render it in this browser, the Open/
         // Download buttons below still work — just drop the preview box
-        // instead of leaving a permanent "Loading…" or a blank rectangle.
+        // instead of leaving a permanent skeleton or a blank rectangle.
         previewWrap.remove();
       }
     })();
