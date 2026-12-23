@@ -717,6 +717,12 @@
   // Relative time labels ("Just now", "1 minute ago", "2 hours ago", ...)
   // — never a real clock time/date, per spec.
   function formatRelativeTime(ts) {
+    // Defensive: a PDF/file card saved before the `ts` bug fix (see
+    // addPdfBubble) could have stored `{}` instead of a real epoch number,
+    // which round-trips through the server and comes back as NaN here.
+    // Rather than let that show as "NaN years ago" forever, treat anything
+    // that isn't a real finite timestamp as "just now" instead of guessing.
+    if (!Number.isFinite(ts)) return 'Just now';
     const diffMs = Date.now() - ts;
     const sec = Math.floor(diffMs / 1000);
     if (sec < 60) return 'Just now';
@@ -2558,7 +2564,15 @@
 
     let entryRef = null;
     if (recordToSession && currentSession) {
-      entryRef = { role: 'pdf', text: noteText || '', ts, pdfMeta: { base64, filename, cvLocked: !!cvLocked, cvId: cvId || null } };
+      // `ts` here would be the <div class="msg-timestamp"> DOM element
+      // declared above (same name, different thing) — not the numeric
+      // timestamp. Storing that element directly used to silently become
+      // `{}` once JSON.stringify'd for the server, and restoring a session
+      // later fed that `{}` back into addPdfBubble's overrideTs, which
+      // Number()'d to NaN and showed as "NaN years ago" on every restored
+      // file/PDF card. `now` (the actual epoch ms this card was created)
+      // is the one that belongs here, same as addBubble's own entries use.
+      entryRef = { role: 'pdf', text: noteText || '', ts: now, pdfMeta: { base64, filename, cvLocked: !!cvLocked, cvId: cvId || null } };
       currentSession.displayLog.push(entryRef);
       currentSession.updatedAt = now;
       saveSessionToServer(); // fire-and-forget — the card is already showing on screen either way
