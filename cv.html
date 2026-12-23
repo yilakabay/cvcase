@@ -930,7 +930,17 @@
     if (recordToSession === undefined) recordToSession = true;
     const log = document.getElementById('chatLog');
     const wrap = document.createElement('div');
-    const now = overrideTs || Date.now();
+    // `overrideTs || Date.now()` would treat a corrupted-but-truthy
+    // overrideTs (e.g. the `{}` a pre-fix session entry could have stored —
+    // see addPdfBubble) as "good enough", so `now` itself ends up non-
+    // numeric. dataset.ts then stores "[object Object]" forever, which
+    // formatRelativeTime() can't parse — it falls back to "Just now" on
+    // every refresh, even hours later, instead of counting up normally.
+    // Only a genuinely finite overrideTs should be trusted as the real
+    // original time; anything else means the original time is lost, so
+    // falling back to the current time at least lets the label count up
+    // normally from here on, rather than freezing forever.
+    const now = Number.isFinite(overrideTs) ? overrideTs : Date.now();
 
     if (role === 'user') {
       // Claude-style: user turns are a light, right-aligned rounded block —
@@ -2404,7 +2414,10 @@
   function addPdfBubble(base64, filename, recordToSession, overrideTs, noteText, cvLocked, cvId) {
     if (recordToSession === undefined) recordToSession = true;
     const log = document.getElementById('chatLog');
-    const now = overrideTs || Date.now();
+    // See addBubble()'s identical guard: a pre-fix session could have saved
+    // `{}` as its ts (truthy, but not a real timestamp), which `|| Date.now()`
+    // would wrongly accept and then get stuck rendering "Just now" forever.
+    const now = Number.isFinite(overrideTs) ? overrideTs : Date.now();
     const url = URL.createObjectURL(base64ToBlob(base64, 'application/pdf'));
 
     const wrap = document.createElement('div');
