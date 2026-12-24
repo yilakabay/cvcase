@@ -307,8 +307,9 @@ function resolveTemplate(templateId) {
 const pdfParse = require('pdf-parse');
 const mammoth  = require('mammoth');
 const {
-  MAX_UNPAID_CVS, countUnpaidCvs, getCvDocumentForSession, upsertCvDocument
+  MAX_UNPAID_CVS, CV_CT_SETTLEMENT, countUnpaidCvs, getCvDocumentForSession, upsertCvDocument
 } = require('./lib/cv-documents');
+const { hasBypassBudgetRoom } = require('./lib/cv-bypass-budget');
 
 const {
   callAI, getDb, authenticate, assertCanStart, assertCanStartForCv,
@@ -1331,6 +1332,28 @@ async function runTurn(event, emitPhase, handlerStarted) {
     } catch (startErr) {
       const myCvDoc = await getCvDocumentForSession(db, body.userId, sessionId);
       if (myCvDoc && myCvDoc.status === 'paid') throw startErr; // no bypass left for this session — rule #3 above
+
+      // 4. Admin-capped global pay-later budget (lib/cv-bypass-budget.js):
+      //    even when this user is otherwise eligible for a free bypass
+      //    build, there's a system-wide ceiling on how much CT worth of
+      //    unpaid CVs may be outstanding at once. If an admin has set one
+      //    and it's currently exhausted, no new free build starts — same
+      //    402-style refusal as rule #1, just for a different reason.
+      //    (myCvDoc here can only be null or 'paid' — an 'unpaid' one would
+      //    already have tripped rule #1's unpaidCvCount check above, since
+      //    that counts across ALL of this user's CVs, not just this
+      //    session — so there's no "already-reserved session" case to
+      //    special-case here.) This is just the "don't even start the free
+      //    build" pre-check — the actual atomic reservation happens once,
+      //    at the point the unpaid cv_documents doc is created (see
+      //    upsertCvDocument in lib/cv-documents.js).
+      if (!(await hasBypassBudgetRoom(db, CV_CT_SETTLEMENT))) {
+        throw new AIError(402,
+          'Free CV builds are temporarily unavailable — the pay-later budget is fully used right now. Please top up to continue.',
+          { code: 'BYPASS_BUDGET_EXHAUSTED', topUp: true }
+        );
+      }
+
       cvBypassActive = true; // rule #2 — let this 0-CT turn through for free
     }
   } catch (e) {

@@ -32,6 +32,8 @@
 // case UI and "download later" both work the same way for every CV,
 // bypass-built or not. See cv-chat.mjs's finalize_pdf handling.
 
+const { reserveBypassBudget, releaseBypassBudget } = require('./cv-bypass-budget');
+
 const MAX_UNPAID_CVS   = 1;
 const CV_PRICE_BIRR    = 199;
 // Same ~2,500 CT-per-birr rate letters already use for settlement
@@ -68,6 +70,18 @@ async function upsertCvDocument(db, userId, sessionId, { pdfBase64, templateId, 
     return { status: existing.status, created: false };
   }
   const status = startedUnpaid ? 'unpaid' : 'paid';
+
+  // Only a brand-new unpaid CV (the 0-CT bypass) counts against the global
+  // pay-later budget (lib/cv-bypass-budget.js) — a normally-paid build owes
+  // nothing and never touches it. The reservation flag recorded here is
+  // what tells markCvPaid/settleUnpaidCvsViaTokens below whether to release
+  // this CV's CV_CT_SETTLEMENT back onto the budget once it's paid.
+  let bypassBudgetReserved = false;
+  if (status === 'unpaid') {
+    const reservation = await reserveBypassBudget(db, CV_CT_SETTLEMENT);
+    bypassBudgetReserved = reservation.tracked && reservation.reserved;
+  }
+
   await col.insertOne({
     _id: sessionId,
     userId,
@@ -76,6 +90,7 @@ async function upsertCvDocument(db, userId, sessionId, { pdfBase64, templateId, 
     updatedAt: now,
     paidAt: status === 'paid' ? now : null,
     paidVia: status === 'paid' ? 'ct_build' : null,
+    bypassBudgetReserved,
     pdfBase64, templateId: templateId || 'default', contentJson,
     fullName: fullName || null, filename
   });
@@ -96,10 +111,17 @@ async function getCvCaseCounts(db, userId) {
 // Called when a direct single-CV (CV_PRICE_BIRR) payment is verified.
 async function markCvPaid(db, cvId, pendingPaymentId) {
   const col = db.collection('cv_documents');
+  const doc = await col.findOne({ _id: cvId, status: 'unpaid' });
+  if (!doc) return false;
   const result = await col.updateOne(
     { _id: cvId, status: 'unpaid' },
     { $set: { status: 'paid', paidAt: new Date(), paidVia: 'single_payment', pendingPaymentId: pendingPaymentId || null } }
   );
+  if (result.modifiedCount > 0 && doc.bypassBudgetReserved) {
+    // This CV is paid for now — free up the CT it was holding against the
+    // global pay-later budget for the next user's free bypass.
+    await releaseBypassBudget(db, CV_CT_SETTLEMENT);
+  }
   return result.modifiedCount > 0;
 }
 
@@ -127,11 +149,18 @@ async function settleUnpaidCvsViaTokens(db, userId, grantedCt) {
   const newPartialCredit = creditPool - cvsToUnlock * CV_CT_SETTLEMENT;
 
   if (cvsToUnlock > 0) {
-    const toUnlock = unpaid.slice(0, cvsToUnlock).map(c => c._id);
+    const toSettle = unpaid.slice(0, cvsToUnlock);
+    const toUnlock = toSettle.map(c => c._id);
     await col.updateMany(
       { _id: { $in: toUnlock } },
       { $set: { status: 'paid', paidAt: new Date(), paidVia: 'token_settlement' } }
     );
+    // Same release as markCvPaid, once per CV that was actually reserved
+    // against the global pay-later budget.
+    const reservedCount = toSettle.filter(c => c.bypassBudgetReserved).length;
+    for (let i = 0; i < reservedCount; i++) {
+      await releaseBypassBudget(db, CV_CT_SETTLEMENT);
+    }
   }
   await usersCol.updateOne({ phoneNumber: userId }, { $set: { cvPartialCreditCt: newPartialCredit } });
 

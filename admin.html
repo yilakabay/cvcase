@@ -243,6 +243,10 @@
         <svg class="w-4 h-4 text-amber-500 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v13M12 8a3 3 0 100-6 3 3 0 000 6zm0 0a3 3 0 110-6 3 3 0 010 6zM5 11h14a1 1 0 011 1v3a1 1 0 01-1 1H5a1 1 0 01-1-1v-3a1 1 0 011-1zm1 5h12v4a1 1 0 01-1 1H7a1 1 0 01-1-1v-4z"/></svg>
         <span>Signup Bonus</span>
       </button>
+      <button class="sidebar-nav-item" onclick="openActionPage('cvbypassbudget')">
+        <svg class="w-4 h-4 text-cyan-500 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17V7a2 2 0 012-2h6.5L21 8.5V17a2 2 0 01-2 2H11a2 2 0 01-2-2zM9 17H5a2 2 0 01-2-2V5a2 2 0 012-2h7l2 2M12 12v4m-2-2h4"/></svg>
+        <span>Unpaid CV Budget</span>
+      </button>
     </div><!-- /sidebar-body -->
   </div><!-- /adminSidebar -->
 
@@ -757,6 +761,54 @@
         </div>
       </div>
 
+      <!-- Unpaid CV Budget — global cap on the total CT value of "pay
+           later" CV builds (the 0-CT bypass) allowed outstanding at once
+           across ALL users. See lib/cv-bypass-budget.js: it counts down by
+           CV_CT_SETTLEMENT (500,000 CT) every time a user builds a CV for
+           free under the bypass, and counts back up by the same amount the
+           moment that CV is paid for or settled with a top-up. When it hits
+           zero, no new free builds are allowed until someone pays (frees up
+           room) or the budget is raised here. -->
+      <div id="page-cvbypassbudget" class="action-page-section">
+        <p class="text-sm text-gray-500 mb-3">Cap how much CT worth of "build now, pay later" CVs can be outstanding at once. It counts down 500,000 CT each time a user builds a CV for free, and counts back up the same 500,000 CT the moment that CV is paid for or settled. At zero, pay-later closes until someone pays or you raise the cap.</p>
+
+        <div id="cbbUnconfigured" class="hidden bg-white rounded-xl border border-gray-200 p-4 mb-4 text-center">
+          <p class="text-sm text-gray-500">No budget set yet — pay-later CV builds are unlimited.</p>
+        </div>
+
+        <div id="cbbConfiguredCard" class="hidden bg-white rounded-xl border border-gray-200 p-3 mb-4">
+          <div class="flex items-center justify-between mb-3">
+            <p class="text-[10px] font-bold uppercase tracking-wide text-gray-400">Pay-Later Budget</p>
+            <span id="cbbStatusBadge" class="text-[10px] font-bold uppercase tracking-wide text-emerald-600">● Open</span>
+          </div>
+          <div class="grid grid-cols-2 gap-3 mb-3">
+            <div>
+              <p class="text-[10px] font-bold uppercase tracking-wide text-gray-400">Outstanding Now</p>
+              <p id="cbb-budgetSpent" class="text-xl font-bold text-indigo-600 mt-1">–</p>
+              <p class="text-[10px] text-gray-400 mt-0.5">~ <span id="cbb-cvsOutstanding">–</span> unpaid CVs</p>
+            </div>
+            <div>
+              <p class="text-[10px] font-bold uppercase tracking-wide text-gray-400">Remaining Room</p>
+              <p id="cbb-budgetRemaining" class="text-xl font-bold text-emerald-600 mt-1">–</p>
+            </div>
+          </div>
+          <p class="text-[11px] text-gray-400">Total budget: <strong id="cbb-budgetTotal" class="text-gray-600">–</strong></p>
+        </div>
+
+        <div class="bg-white rounded-xl border border-gray-200 p-3">
+          <p class="text-[10px] font-bold uppercase tracking-wide text-gray-400 mb-2">Set Total Budget</p>
+          <input type="number" id="cbbNewBudget" step="500000" placeholder="Total CT (e.g. 100000000, 0 to close pay-later entirely)"
+            class="w-full px-3 py-2.5 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-cyan-400 bg-white">
+          <button onclick="doSetCvBypassBudget()" class="w-full mt-3 bg-cyan-500 text-white py-2.5 px-4 rounded-full text-sm font-semibold hover:bg-cyan-600 transition-colors shadow-sm">
+            Save Budget
+          </button>
+        </div>
+
+        <div class="flex justify-end mt-2">
+          <button onclick="loadCvBypassBudget()" class="text-xs text-indigo-600 hover:underline font-medium">↻ Refresh</button>
+        </div>
+      </div>
+
     </div><!-- /actionPageBody -->
   </div><!-- /actionPage -->
 
@@ -828,7 +880,8 @@
     refunds:  'Refunds',
     cvtemplates: 'CV Templates',
     lettertemplates: 'Letter Templates',
-    bonuscampaign: 'Signup Bonus'
+    bonuscampaign: 'Signup Bonus',
+    cvbypassbudget: 'Unpaid CV Budget'
   };
 
   function openActionPage(key) {
@@ -848,6 +901,7 @@
     if (key === 'cvtemplates') loadCvTemplates();
     if (key === 'lettertemplates') loadLetterTemplates();
     if (key === 'bonuscampaign') loadBonusCampaign();
+    if (key === 'cvbypassbudget') loadCvBypassBudget();
   }
 
   function closeActionPage() {
@@ -1507,6 +1561,62 @@
       loadBonusCampaign();
     } catch {
       showToast('Could not close the campaign. Please try again.', 'error');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  // ── Unpaid CV ("Pay Later") Budget ──────────────────────────────────────
+
+  async function loadCvBypassBudget() {
+    try {
+      const { ok, data } = await api('admin-cv-bypass-budget', { token: adminToken, action: 'get' });
+      if (!ok) {
+        if (data.error && data.error.includes('Unauthorized')) { doLogout(); return; }
+        showToast(data.error || 'Could not load the pay-later budget', 'error');
+        return;
+      }
+      document.getElementById('cbbUnconfigured').classList.toggle('hidden', !!data.configured);
+      document.getElementById('cbbConfiguredCard').classList.toggle('hidden', !data.configured);
+      document.getElementById('cbbNewBudget').value = data.configured ? data.budget.budgetTotal : '';
+
+      if (data.configured) {
+        const b = data.budget;
+        document.getElementById('cbb-budgetSpent').textContent     = fmtCT(b.budgetSpent);
+        document.getElementById('cbb-cvsOutstanding').textContent  = Math.round(b.budgetSpent / 500000).toLocaleString();
+        document.getElementById('cbb-budgetRemaining').textContent = fmtCT(b.remaining);
+        document.getElementById('cbb-budgetTotal').textContent     = fmtCT(b.budgetTotal);
+        const badge = document.getElementById('cbbStatusBadge');
+        if (b.remaining <= 0) {
+          badge.textContent = '● Closed';
+          badge.className = 'text-[10px] font-bold uppercase tracking-wide text-red-500';
+        } else {
+          badge.textContent = '● Open';
+          badge.className = 'text-[10px] font-bold uppercase tracking-wide text-emerald-600';
+        }
+      }
+    } catch {
+      showToast('Could not load the pay-later budget. Please try again.', 'error');
+    }
+  }
+
+  async function doSetCvBypassBudget() {
+    const budgetTotal = Math.trunc(Number(document.getElementById('cbbNewBudget').value));
+    if (!Number.isFinite(budgetTotal) || budgetTotal < 0) { showToast('Enter a non-negative total CT budget.', 'error'); return; }
+    if (!confirm(`Set the pay-later CV budget to ${fmtCT(budgetTotal)}? ${budgetTotal === 0 ? 'This closes pay-later CV builds entirely until you raise it again.' : ''}`)) return;
+
+    setLoading(true);
+    try {
+      const { ok, data } = await api('admin-cv-bypass-budget', { token: adminToken, action: 'setBudget', budgetTotal });
+      if (!ok) {
+        if (data.error && data.error.includes('Unauthorized')) { doLogout(); return; }
+        showToast(data.error || 'Could not update the budget', 'error');
+        return;
+      }
+      showToast('Pay-later CV budget updated.', 'success');
+      loadCvBypassBudget();
+    } catch {
+      showToast('Could not update the budget. Please try again.', 'error');
     } finally {
       setLoading(false);
     }
