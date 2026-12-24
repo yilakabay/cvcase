@@ -4214,6 +4214,11 @@
             if (n.type === 'letters_settled_via_tokens') return n.letterCount > 0
                 ? `${fmtCT(n.ctDeducted)} CT used to pay for ${n.letterCount} saved letter(s).`
                 : `${fmtCT(n.ctDeducted)} CT applied toward your unpaid letter(s) — not quite enough yet.`;
+            if (n.type === 'cvs_settled_via_tokens') return n.cvCount > 0
+                ? `${fmtCT(n.ctDeducted)} CT used to unlock your CV.`
+                : `${fmtCT(n.ctDeducted)} CT applied toward your unpaid CV — not quite enough yet.`;
+            if (n.type === 'letter_partial_credit_refunded') return `${fmtCT(n.tokens)} CT refunded to your balance.`;
+            if (n.type === 'cv_partial_credit_refunded')     return `${fmtCT(n.tokens)} CT refunded to your balance.`;
             return 'New notification.';
         }
         function notifBodyText(n) {
@@ -4270,6 +4275,18 @@
                     return `We subtracted <strong>${fmtCT(n.ctDeducted)} CT</strong> and unlocked ${n.letterCount} letter(s) in your case. ${stillLocked} letter(s) are still locked — ${fmtCT(n.ctNeededForNext)} more CT unlocks the next one.`;
                 }
                 return `We subtracted <strong>${fmtCT(n.ctDeducted)} CT</strong> toward your unpaid letter(s) in your case — it wasn't quite enough to unlock one yet. ${fmtCT(n.ctNeededForNext)} more CT will unlock the next one.`;
+            }
+            if (n.type === 'cvs_settled_via_tokens') {
+                if (n.cvCount > 0) {
+                    return `We subtracted <strong>${fmtCT(n.ctDeducted)} CT</strong> — your CV is unlocked and downloadable now.`;
+                }
+                return `We subtracted <strong>${fmtCT(n.ctDeducted)} CT</strong> toward your unpaid CV — it wasn't quite enough to unlock it yet. ${fmtCT(n.ctNeededForNext)} more CT will unlock it.`;
+            }
+            if (n.type === 'letter_partial_credit_refunded') {
+                return `You paid for this letter directly, so the <strong>${fmtCT(n.tokens)} CT</strong> you'd already put toward it wasn't needed — we've added it back to your balance.`;
+            }
+            if (n.type === 'cv_partial_credit_refunded') {
+                return `You paid for this CV directly, so the <strong>${fmtCT(n.tokens)} CT</strong> you'd already put toward it wasn't needed — we've added it back to your balance.`;
             }
             return '';
         }

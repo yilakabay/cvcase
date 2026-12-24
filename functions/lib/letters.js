@@ -174,10 +174,41 @@ async function settleUnpaidLettersViaTokens(db, userId, grantedCt) {
 // Called when a direct single-letter (LETTER_PRICE_BIRR) payment is verified.
 async function markLetterPaid(db, letterId, pendingPaymentId) {
   const col = db.collection('letters');
+  const usersCol = db.collection('users');
+  const doc = await col.findOne({ _id: letterId, status: 'unpaid' });
+  if (!doc) return false;
   const result = await col.updateOne(
     { _id: letterId, status: 'unpaid' },
     { $set: { status: 'paid', paidAt: new Date(), paidVia: 'single_payment', pendingPaymentId: pendingPaymentId || null } }
   );
+  if (result.modifiedCount > 0) {
+    // Paying LETTER_PRICE_BIRR in cash settles the debt outright. If the
+    // user had already put some CT toward it (letterPartialCreditCt, built
+    // up via settleUnpaidLettersViaTokens from an earlier top-up/grant that
+    // wasn't quite enough to fully unlock it), that CT is no longer owed
+    // against anything — refund it back into their spendable balance
+    // instead of leaving it stranded forever (settleUnpaidLettersViaTokens
+    // only ever looks at 'unpaid' letters, so once this one is 'paid'
+    // nothing would otherwise consume or return that credit, and the user
+    // would have effectively paid twice). Mirrors the identical fix in
+    // lib/cv-documents.js's markCvPaid.
+    const user = await usersCol.findOne({ phoneNumber: doc.userId });
+    const existingCredit = Math.max(0, Number(user && user.letterPartialCreditCt) || 0);
+    if (existingCredit > 0) {
+      const crypto = require('crypto');
+      await usersCol.updateOne(
+        { phoneNumber: doc.userId },
+        [{ $set: {
+            tokens: { $add: [{ $ifNull: ['$tokens', 0] }, existingCredit] },
+            letterPartialCreditCt: 0
+          } }]
+      );
+      await usersCol.updateOne({ phoneNumber: doc.userId }, { $push: { notifications: {
+        id: crypto.randomUUID(), read: false, type: 'letter_partial_credit_refunded',
+        tokens: existingCredit, amount: null, createdAt: new Date()
+      } } });
+    }
+  }
   return result.modifiedCount > 0;
 }
 

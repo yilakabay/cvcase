@@ -32,6 +32,7 @@
 // case UI and "download later" both work the same way for every CV,
 // bypass-built or not. See cv-chat.mjs's finalize_pdf handling.
 
+const crypto = require('crypto');
 const { reserveBypassBudget, releaseBypassBudget } = require('./cv-bypass-budget');
 
 const MAX_UNPAID_CVS   = 1;
@@ -111,16 +112,43 @@ async function getCvCaseCounts(db, userId) {
 // Called when a direct single-CV (CV_PRICE_BIRR) payment is verified.
 async function markCvPaid(db, cvId, pendingPaymentId) {
   const col = db.collection('cv_documents');
+  const usersCol = db.collection('users');
   const doc = await col.findOne({ _id: cvId, status: 'unpaid' });
   if (!doc) return false;
   const result = await col.updateOne(
     { _id: cvId, status: 'unpaid' },
     { $set: { status: 'paid', paidAt: new Date(), paidVia: 'single_payment', pendingPaymentId: pendingPaymentId || null } }
   );
-  if (result.modifiedCount > 0 && doc.bypassBudgetReserved) {
-    // This CV is paid for now — free up the CT it was holding against the
-    // global pay-later budget for the next user's free bypass.
-    await releaseBypassBudget(db, CV_CT_SETTLEMENT);
+  if (result.modifiedCount > 0) {
+    if (doc.bypassBudgetReserved) {
+      // This CV is paid for now — free up the CT it was holding against the
+      // global pay-later budget for the next user's free bypass.
+      await releaseBypassBudget(db, CV_CT_SETTLEMENT);
+    }
+
+    // Paying CV_PRICE_BIRR in cash settles the whole debt outright. If the
+    // user had already put some CT toward it (cvPartialCreditCt, built up
+    // via settleUnpaidCvsViaTokens from an earlier top-up/grant that wasn't
+    // quite enough to fully unlock it), that CT is no longer owed against
+    // anything — without this, it would sit stranded in cvPartialCreditCt
+    // forever: settleUnpaidCvsViaTokens only ever looks at 'unpaid' CVs, so
+    // once this one flips to 'paid' nothing would ever consume or return
+    // it, and the user would have effectively paid twice.
+    const user = await usersCol.findOne({ phoneNumber: doc.userId });
+    const existingCredit = Math.max(0, Number(user && user.cvPartialCreditCt) || 0);
+    if (existingCredit > 0) {
+      await usersCol.updateOne(
+        { phoneNumber: doc.userId },
+        [{ $set: {
+            tokens: { $add: [{ $ifNull: ['$tokens', 0] }, existingCredit] },
+            cvPartialCreditCt: 0
+          } }]
+      );
+      await usersCol.updateOne({ phoneNumber: doc.userId }, { $push: { notifications: {
+        id: crypto.randomUUID(), read: false, type: 'cv_partial_credit_refunded',
+        tokens: existingCredit, amount: null, createdAt: new Date()
+      } } });
+    }
   }
   return result.modifiedCount > 0;
 }
