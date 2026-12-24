@@ -926,7 +926,7 @@
     });
   }
 
-  function addBubble(role, text, files, recordToSession, overrideTs) {
+  function addBubble(role, text, files, recordToSession, overrideTs, beforeMessages) {
     if (recordToSession === undefined) recordToSession = true;
     const log = document.getElementById('chatLog');
     const wrap = document.createElement('div');
@@ -999,7 +999,17 @@
     // (recordToSession=false), or we'd duplicate every message forever.
     if (recordToSession && currentSession) {
       const fileMeta = files ? files.map(f => ({ filename: f.filename, mediaType: f.mediaType, status: f.status, _previewUrl: f._previewUrl })) : null;
-      currentSession.displayLog.push({ role, text, ts: now, fileMeta });
+      // Saving the conversationMessages snapshot from right BEFORE this user
+      // turn (only ever meaningful for role 'user') lets a reopened session
+      // rebuild a real retryable turn for this message later — see the
+      // replay loop in loadSessionIntoChat(), which uses this to wire up
+      // the Retry button the same way a live, same-page-load turn gets one.
+      // Without it, retry only ever worked for messages sent in the current
+      // tab session and silently had no effect (the button just stayed
+      // hidden) for anything restored from a previous visit.
+      const entry = { role, text, ts: now, fileMeta };
+      if (role === 'user' && Array.isArray(beforeMessages)) entry.beforeMessages = beforeMessages;
+      currentSession.displayLog.push(entry);
       currentSession.updatedAt = now;
       // Not saved to the server here — the user's bubble is flushed together
       // with the assistant's reply at the end of the turn (see performTurn),
@@ -1607,7 +1617,7 @@
     const beforeMessages = conversationMessages.slice();
     const idx = turns.length;
     const userText = "Here's my photo.";
-    const userWrapEl = addBubble('user', userText, []);
+    const userWrapEl = addBubble('user', userText, [], undefined, undefined, beforeMessages);
     const newTurn = {
       beforeMessages,
       userText,
@@ -2214,7 +2224,15 @@
     const readyFiles = filesToSend.filter(f => f.status === 'ready');
 
     const beforeMessages = conversationMessages.slice();
-    const userWrapEl = (text || filesToSend.length) ? addBubble('user', text, filesToSend) : null;
+    // Only worth persisting beforeMessages (for a future reopened-session
+    // retry — see addBubble) when this message has no file attachments:
+    // fileMeta only ever stores filename/type/status for display, never the
+    // actual bytes, so a reconstructed retry could never resend the real
+    // files anyway — better to leave retry unavailable for those than to
+    // silently resend the text alone and drop the attachments.
+    const userWrapEl = (text || filesToSend.length)
+      ? addBubble('user', text, filesToSend, undefined, undefined, filesToSend.length ? undefined : beforeMessages)
+      : null;
 
     const idx = turns.length;
     const turn = { beforeMessages, userText: text, userFiles: readyFiles, photoBase64: photoAtSend, userWrapEl, assistantWrapEl: null };
@@ -3345,6 +3363,25 @@
 
       let lastPdfWrap = null; // tracks the most recently shown PDF card during replay, so a 'continue' entry right after it can be linked up — see below
 
+      // Reconstructs a real, retryable `turns` entry for a replayed 'user'
+      // message that was saved with a beforeMessages snapshot (see
+      // addBubble) — this is what lets the Retry button actually work on a
+      // message from a PREVIOUS visit, not just ones sent in the current
+      // page load. Holds the index of that turn until the next bubble
+      // (its assistant reply, or the PDF card that stands in for one) comes
+      // along to claim it as `assistantWrapEl`; a 'continue' entry in
+      // between (a reply still in progress) just leaves it unclaimed rather
+      // than wiring retry onto a half-finished turn.
+      let pendingTurnIdx = null;
+
+      function linkReplayReply(wrap) {
+        if (pendingTurnIdx === null || !wrap) return;
+        const turn = turns[pendingTurnIdx];
+        turn.assistantWrapEl = wrap;
+        setRetryHandler(wrap, () => retryTurn(pendingTurnIdx));
+        pendingTurnIdx = null;
+      }
+
       currentSession.displayLog.forEach(entry => {
         if (entry.role === 'pdf' && entry.pdfMeta) {
           if (entry.pdfMeta.base64) {
@@ -3356,11 +3393,13 @@
             // the real status server-side (manage-cv-documents 'get'), so this
             // can't let an unpaid CV slip out unpaid either way.
             lastPdfWrap = addPdfBubble(entry.pdfMeta.base64, entry.pdfMeta.filename, false, entry.ts, entry.text, entry.pdfMeta.cvLocked, entry.pdfMeta.cvId);
+            linkReplayReply(lastPdfWrap);
           } else {
             // This CV was pruned server-side to keep storage bounded (only the
             // most recent few PDFs per chat keep their bytes — see
             // cv-sessions.js). Say so instead of silently showing nothing.
-            addBubble('assistant', (entry.text || 'Your CV') + ' — this file is no longer stored (older CVs are cleared to save space). Ask me to render it again.', null, false, entry.ts);
+            const prunedWrap = addBubble('assistant', (entry.text || 'Your CV') + ' — this file is no longer stored (older CVs are cleared to save space). Ask me to render it again.', null, false, entry.ts);
+            linkReplayReply(prunedWrap);
             lastPdfWrap = null;
           }
         } else if (entry.role === 'continue') {
@@ -3374,9 +3413,27 @@
           // text still folds into that same card instead of becoming its
           // own bubble.
           showContinueBox({ photoBase64: entry.photoBase64 || undefined, pendingPdfWrap: lastPdfWrap }, entry.text, entry.resumeMessages);
+          pendingTurnIdx = null; // a turn still in progress isn't safely retryable
         } else {
-          addBubble(entry.role, entry.text, entry.fileMeta, false, entry.ts);
+          const wrap = addBubble(entry.role, entry.text, entry.fileMeta, false, entry.ts);
           lastPdfWrap = null;
+          if (entry.role === 'user' && Array.isArray(entry.beforeMessages)) {
+            const idx = turns.length;
+            turns.push({
+              beforeMessages: entry.beforeMessages,
+              userText: entry.text,
+              userFiles: [], // historical fileMeta has no resendable bytes — see addBubble/sendMessage
+              photoBase64: null,
+              userWrapEl: wrap,
+              assistantWrapEl: null
+            });
+            setRetryHandler(wrap, () => retryTurn(idx));
+            pendingTurnIdx = idx;
+          } else if (entry.role === 'assistant') {
+            linkReplayReply(wrap);
+          } else {
+            pendingTurnIdx = null;
+          }
         }
       });
 
