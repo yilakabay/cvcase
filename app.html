@@ -84,47 +84,58 @@
         /* Primary buttons (brand blue): subtle gradient instead of a flat
            fill, plus proper hover/active/disabled/focus-visible states —
            applied anywhere the bg-indigo-500 utility is already used on a
-           button or link, so every CTA across the app gets it at once. */
-        button[class*="bg-indigo-500"], a[class*="bg-indigo-500"] {
+           button or link, so every CTA across the app gets it at once.
+           NOTE: these use [class~="..."] (exact whitespace-separated token
+           match), not [class*="..."] (plain substring match). A dark-mode
+           tint class like "dark:bg-indigo-500/30" contains the *substring*
+           "bg-indigo-500" even though its actual applied background is the
+           much paler bg-indigo-100/bg-gray-100/etc — e.g. the Find Job
+           All Jobs/Saved Jobs/Smart Finder sub-tab pills. With [class*=...]
+           that false match forced a solid indigo gradient fill onto those
+           pills while their text stayed indigo-colored too, making the
+           active tab unreadable. [class~="..."] only matches the literal,
+           complete class token, so "bg-indigo-500/30" (a different token)
+           no longer matches "bg-indigo-500". */
+        button[class~="bg-indigo-500"], a[class~="bg-indigo-500"] {
             background: linear-gradient(180deg, var(--brand-500), var(--brand-600)) !important;
             box-shadow: 0 1px 2px rgba(0,105,153,0.25), inset 0 1px 0 rgba(255,255,255,0.18) !important;
             transition: transform .12s ease, box-shadow .12s ease, background .15s ease, opacity .15s ease !important;
         }
-        button[class*="bg-indigo-500"]:hover, a[class*="bg-indigo-500"]:hover {
+        button[class~="bg-indigo-500"]:hover, a[class~="bg-indigo-500"]:hover {
             background: linear-gradient(180deg, var(--brand-600), var(--brand-700)) !important;
             box-shadow: 0 2px 8px rgba(0,105,153,0.35), inset 0 1px 0 rgba(255,255,255,0.12) !important;
         }
-        button[class*="bg-indigo-500"]:active, a[class*="bg-indigo-500"]:active { transform: scale(0.97) !important; }
-        button[class*="bg-indigo-500"]:disabled, button[class*="bg-indigo-500"][disabled] {
+        button[class~="bg-indigo-500"]:active, a[class~="bg-indigo-500"]:active { transform: scale(0.97) !important; }
+        button[class~="bg-indigo-500"]:disabled, button[class~="bg-indigo-500"][disabled] {
             opacity: .55 !important; box-shadow: none !important; transform: none !important; cursor: not-allowed !important;
         }
-        button[class*="bg-indigo-500"]:focus-visible, a[class*="bg-indigo-500"]:focus-visible {
+        button[class~="bg-indigo-500"]:focus-visible, a[class~="bg-indigo-500"]:focus-visible {
             outline: none !important; box-shadow: 0 0 0 3px rgba(23,166,224,0.45), 0 1px 2px rgba(0,105,153,0.25) !important;
         }
 
         /* Destructive buttons (delete account, etc.) */
-        button[class*="bg-red-600"] {
+        button[class~="bg-red-600"] {
             box-shadow: 0 1px 2px rgba(185,28,28,0.25) !important;
             transition: transform .12s ease, box-shadow .12s ease, opacity .15s ease !important;
         }
-        button[class*="bg-red-600"]:hover { box-shadow: 0 2px 8px rgba(185,28,28,0.35) !important; }
-        button[class*="bg-red-600"]:active { transform: scale(0.97) !important; }
-        button[class*="bg-red-600"]:disabled, button[class*="bg-red-600"][disabled] { opacity: .55 !important; box-shadow: none !important; }
-        button[class*="bg-red-600"]:focus-visible { outline: none !important; box-shadow: 0 0 0 3px rgba(220,38,38,0.35) !important; }
+        button[class~="bg-red-600"]:hover { box-shadow: 0 2px 8px rgba(185,28,28,0.35) !important; }
+        button[class~="bg-red-600"]:active { transform: scale(0.97) !important; }
+        button[class~="bg-red-600"]:disabled, button[class~="bg-red-600"][disabled] { opacity: .55 !important; box-shadow: none !important; }
+        button[class~="bg-red-600"]:focus-visible { outline: none !important; box-shadow: 0 0 0 3px rgba(220,38,38,0.35) !important; }
 
         /* Positive/confirm buttons (download, success actions) */
-        button[class*="bg-emerald-500"] {
+        button[class~="bg-emerald-500"] {
             box-shadow: 0 1px 2px rgba(5,150,105,0.25) !important;
             transition: transform .12s ease, box-shadow .12s ease !important;
         }
-        button[class*="bg-emerald-500"]:hover { box-shadow: 0 2px 8px rgba(5,150,105,0.35) !important; }
-        button[class*="bg-emerald-500"]:active { transform: scale(0.97) !important; }
+        button[class~="bg-emerald-500"]:hover { box-shadow: 0 2px 8px rgba(5,150,105,0.35) !important; }
+        button[class~="bg-emerald-500"]:active { transform: scale(0.97) !important; }
 
         /* Secondary/neutral buttons (bg-gray-100) and outline buttons get a
            matching press state so every button family feels tactile. */
-        button[class*="bg-gray-100"]:active, button[class*="border-orange-500"]:active,
-        button[class*="border-indigo-500"]:active { transform: scale(0.97) !important; }
-        button[class*="bg-gray-100"], button[class*="border-orange-500"], button[class*="border-indigo-500"] {
+        button[class~="bg-gray-100"]:active, button[class~="border-orange-500"]:active,
+        button[class~="border-indigo-500"]:active { transform: scale(0.97) !important; }
+        button[class~="bg-gray-100"], button[class~="border-orange-500"], button[class~="border-indigo-500"] {
             transition: transform .12s ease, background-color .15s ease, border-color .15s ease !important;
         }
 
