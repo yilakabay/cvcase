@@ -48,6 +48,86 @@
         };
     </script>
     <style>
+        /* ── Design system refresh: cards & buttons ──────────────────────────
+           A small, cohesive token set layered on top of the existing Tailwind
+           utility classes (via attribute/class selectors + !important, so it
+           applies everywhere those utilities are already used without having
+           to rewrite every element). Nothing here changes markup, IDs, or
+           behavior — colors, elevation, and interaction states only. */
+        :root {
+            --brand-500: #17A6E0;
+            --brand-600: #0088CC;
+            --brand-700: #006999;
+            /* 3-level elevation system, used in place of Tailwind's flat
+               shadow-sm/md/lg/2xl so every card/sheet/modal shares the same
+               depth language instead of ad-hoc one-off shadows. */
+            --shadow-1: 0 1px 2px rgba(15,23,42,0.05), 0 1px 3px rgba(15,23,42,0.06);
+            --shadow-2: 0 4px 12px rgba(15,23,42,0.09), 0 1px 2px rgba(15,23,42,0.05);
+            --shadow-3: 0 16px 40px rgba(15,23,42,0.18), 0 4px 10px rgba(15,23,42,0.08);
+        }
+        .shadow-sm, .shadow { box-shadow: var(--shadow-1) !important; }
+        .shadow-md, .shadow-lg { box-shadow: var(--shadow-2) !important; }
+        .shadow-2xl { box-shadow: var(--shadow-3) !important; }
+        html.dark .shadow-sm, html.dark .shadow { box-shadow: 0 1px 2px rgba(0,0,0,0.35), 0 1px 3px rgba(0,0,0,0.3) !important; }
+        html.dark .shadow-md, html.dark .shadow-lg { box-shadow: 0 4px 14px rgba(0,0,0,0.45) !important; }
+        html.dark .shadow-2xl { box-shadow: 0 16px 40px rgba(0,0,0,0.6), 0 4px 10px rgba(0,0,0,0.35) !important; }
+
+        /* Unify card/surface radii (two sizes instead of a mix of ad-hoc
+           values) and soften default borders slightly for more contrast
+           against white/near-black surfaces. */
+        .rounded-xl { border-radius: 14px !important; }
+        .rounded-2xl { border-radius: 18px !important; }
+        .border-gray-100 { border-color: #eef1f5 !important; }
+        .border-gray-200 { border-color: #e3e8ee !important; }
+        html.dark .border-gray-700 { border-color: #33343a !important; }
+
+        /* Primary buttons (brand blue): subtle gradient instead of a flat
+           fill, plus proper hover/active/disabled/focus-visible states —
+           applied anywhere the bg-indigo-500 utility is already used on a
+           button or link, so every CTA across the app gets it at once. */
+        button[class*="bg-indigo-500"], a[class*="bg-indigo-500"] {
+            background: linear-gradient(180deg, var(--brand-500), var(--brand-600)) !important;
+            box-shadow: 0 1px 2px rgba(0,105,153,0.25), inset 0 1px 0 rgba(255,255,255,0.18) !important;
+            transition: transform .12s ease, box-shadow .12s ease, background .15s ease, opacity .15s ease !important;
+        }
+        button[class*="bg-indigo-500"]:hover, a[class*="bg-indigo-500"]:hover {
+            background: linear-gradient(180deg, var(--brand-600), var(--brand-700)) !important;
+            box-shadow: 0 2px 8px rgba(0,105,153,0.35), inset 0 1px 0 rgba(255,255,255,0.12) !important;
+        }
+        button[class*="bg-indigo-500"]:active, a[class*="bg-indigo-500"]:active { transform: scale(0.97) !important; }
+        button[class*="bg-indigo-500"]:disabled, button[class*="bg-indigo-500"][disabled] {
+            opacity: .55 !important; box-shadow: none !important; transform: none !important; cursor: not-allowed !important;
+        }
+        button[class*="bg-indigo-500"]:focus-visible, a[class*="bg-indigo-500"]:focus-visible {
+            outline: none !important; box-shadow: 0 0 0 3px rgba(23,166,224,0.45), 0 1px 2px rgba(0,105,153,0.25) !important;
+        }
+
+        /* Destructive buttons (delete account, etc.) */
+        button[class*="bg-red-600"] {
+            box-shadow: 0 1px 2px rgba(185,28,28,0.25) !important;
+            transition: transform .12s ease, box-shadow .12s ease, opacity .15s ease !important;
+        }
+        button[class*="bg-red-600"]:hover { box-shadow: 0 2px 8px rgba(185,28,28,0.35) !important; }
+        button[class*="bg-red-600"]:active { transform: scale(0.97) !important; }
+        button[class*="bg-red-600"]:disabled, button[class*="bg-red-600"][disabled] { opacity: .55 !important; box-shadow: none !important; }
+        button[class*="bg-red-600"]:focus-visible { outline: none !important; box-shadow: 0 0 0 3px rgba(220,38,38,0.35) !important; }
+
+        /* Positive/confirm buttons (download, success actions) */
+        button[class*="bg-emerald-500"] {
+            box-shadow: 0 1px 2px rgba(5,150,105,0.25) !important;
+            transition: transform .12s ease, box-shadow .12s ease !important;
+        }
+        button[class*="bg-emerald-500"]:hover { box-shadow: 0 2px 8px rgba(5,150,105,0.35) !important; }
+        button[class*="bg-emerald-500"]:active { transform: scale(0.97) !important; }
+
+        /* Secondary/neutral buttons (bg-gray-100) and outline buttons get a
+           matching press state so every button family feels tactile. */
+        button[class*="bg-gray-100"]:active, button[class*="border-orange-500"]:active,
+        button[class*="border-indigo-500"]:active { transform: scale(0.97) !important; }
+        button[class*="bg-gray-100"], button[class*="border-orange-500"], button[class*="border-indigo-500"] {
+            transition: transform .12s ease, background-color .15s ease, border-color .15s ease !important;
+        }
+
         @keyframes onAutoFillStart { from {} to {} }
         input:-webkit-autofill { animation-name: onAutoFillStart; animation-duration: 1ms; }
         input:autofill         { animation-name: onAutoFillStart; animation-duration: 1ms; }
