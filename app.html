@@ -2589,27 +2589,57 @@
         }
 
         // A position is expired when either:
-        //   (a) its expireDate is a real, parseable date that's already in the past, or
-        //   (b) its expireDate is undetermined ("Not specified"/unparseable) AND it's been
-        //       posted for more than 30 days — undetermined-due-date jobs auto-expire after
-        //       a month so stale postings don't linger forever with no cutoff.
+        //   (a) its expireDate is a real, UNAMBIGUOUS date that's already in the past, or
+        //   (b) its expireDate is undetermined ("Not specified"/unparseable/ambiguous) AND
+        //       it's been posted for more than 30 days — undetermined-due-date jobs
+        //       auto-expire after a month so stale postings don't linger forever with no cutoff.
         const UNDETERMINED_JOB_MAX_AGE_DAYS = 30;
+
+        // The admin's "Expire date" field is unconstrained free text (no date picker, no
+        // format hint) — see admin.html's jp-expire input. `new Date(str)` silently
+        // "succeeds" on all kinds of partial/ambiguous input in ways that have nothing to
+        // do with what the admin meant, e.g.:
+        //   new Date("12/25")   -> Tue Dec 25 2001   (bare month/day defaults to year 2001!)
+        //   new Date("2026")    -> Jan 1 2026         (bare year resolves to its FIRST instant)
+        // Both silently parse to a date in the past the moment "today" rolls past them,
+        // which made a job posted minutes ago read as already-expired and vanish from every
+        // listing with "No jobs match your search or filter." — even though nothing was
+        // actually wrong with the posting. To avoid trusting a loose parse of free text:
+        //   - require a real 4-digit year to be present at all (bare "12/25" no longer
+        //     silently becomes 2001 — it's treated as undetermined and falls back to the
+        //     30-day-from-posting grace period instead);
+        //   - a bare 4-digit year alone ("2026") is treated as "valid through the END of
+        //     that year" (Dec 31), not its first instant, matching what an admin typing
+        //     just a year almost certainly means.
+        const YEAR_RE = /\b(19|20)\d{2}\b/;
+
+        function parseExpireDate(expireDateStr) {
+            const raw = (expireDateStr || '').trim();
+            if (/^(19|20)\d{2}$/.test(raw)) {
+                // Bare year -> end of that year, not Jan 1st.
+                return new Date(Number(raw), 11, 31, 23, 59, 59);
+            }
+            if (!YEAR_RE.test(raw)) return null; // no real year present — too ambiguous to trust
+            const parsed = new Date(raw);
+            return isNaN(parsed.getTime()) ? null : parsed;
+        }
 
         function isJobExpired(expireDateStr, createdAt) {
             const s = (expireDateStr || '').trim().toLowerCase();
             const isDetermined = s && s !== 'not specified' && s !== 'n/a' && s !== 'none' && s !== 'unspecified';
 
             if (isDetermined) {
-                const parsed = new Date(expireDateStr);
-                if (!isNaN(parsed.getTime())) {
+                const parsed = parseExpireDate(expireDateStr);
+                if (parsed) {
                     const todayStart = new Date();
                     todayStart.setHours(0, 0, 0, 0);
                     return parsed.getTime() < todayStart.getTime();
                 }
-                // Looked determined but didn't actually parse — fall through and judge by posting age instead
+                // Looked determined but didn't actually parse unambiguously — fall through
+                // and judge by posting age instead.
             }
 
-            // Undetermined (or unparseable) due date — auto-expire after 30 days from posting
+            // Undetermined (or unparseable/ambiguous) due date — auto-expire after 30 days from posting
             if (!createdAt) return false; // no posting date to judge age by — don't hide it
             const posted = new Date(createdAt);
             if (isNaN(posted.getTime())) return false;
