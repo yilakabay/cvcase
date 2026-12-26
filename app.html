@@ -185,16 +185,32 @@
 
         /* Persistent bottom nav — Home / Notifications / Account, evenly split
            end to end, three equal columns. Fixed like #topIconBar so it stays
-           reachable from the main app, Account, and Notifications screens. */
+           reachable from the main app, Account, and Notifications screens.
+           Brand-color bar (same gradient family as .shiny-cv-btn) rather than
+           a flat fill, with a small white dot above whichever icon is active —
+           same look in light and dark mode, since the bar carries its own
+           color regardless of theme. */
         #mobileBottomNav {
             position: fixed; left: 0; right: 0; bottom: 0; z-index: 9985;
             display: flex; align-items: stretch;
-            background: #fff; border-top: 1px solid #f1f5f9;
-            box-shadow: 0 -2px 10px rgba(15,23,42,0.04);
+            background: linear-gradient(170deg, var(--brand-500) 0%, var(--brand-600) 55%, var(--brand-700) 100%);
+            border-top: none;
+            box-shadow: 0 -2px 10px rgba(0,105,153,0.3);
             padding-bottom: env(safe-area-inset-bottom, 0px);
         }
         #mobileBottomNav > button { flex: 1 1 0%; }
-        html.dark #mobileBottomNav { background: #1e1e21; border-top-color: #3a3a3f; }
+        html.dark #mobileBottomNav {
+            background: linear-gradient(170deg, var(--brand-500) 0%, var(--brand-600) 55%, var(--brand-700) 100%);
+            border-top: none;
+            box-shadow: 0 -2px 10px rgba(0,0,0,0.35);
+        }
+        .mobile-bnav-btn { color: rgba(255,255,255,0.68) !important; position: relative; transition: color .15s ease; }
+        .mobile-bnav-btn.active { color: #fff !important; }
+        .mobile-bnav-btn.active::before {
+            content: ""; position: absolute; top: 2px; left: 50%; transform: translateX(-50%);
+            width: 6px; height: 6px; border-radius: 50%; background: #fff;
+            box-shadow: 0 0 4px rgba(255,255,255,0.7);
+        }
         #mobileCard { padding-bottom: var(--bottom-bar-height, 54px) !important; }
         #accountFullPageBody, #notificationFullPageBody { padding-bottom: var(--bottom-bar-height, 54px) !important; }
 
@@ -4258,10 +4274,10 @@
         function bottomNav(section) {
             ['home','chat','account'].forEach(id => {
                 const btn = document.getElementById('bnav-' + id);
-                if (btn) { btn.classList.remove('text-indigo-600'); btn.classList.add('text-gray-400', 'dark:text-gray-500'); }
+                if (btn) btn.classList.remove('active');
             });
             const active = document.getElementById('bnav-' + section);
-            if (active) { active.classList.remove('text-gray-400', 'dark:text-gray-500'); active.classList.add('text-indigo-600'); }
+            if (active) active.classList.add('active');
 
             // Keep the desktop sidebar's active-state highlighting in sync too
             const sidebarIdFor = { home: 'sidebar-home', chat: 'sidebar-chat', account: 'sidebar-account' };
@@ -9867,18 +9883,18 @@
              app, Account, and Notifications screens alike (see #mobileBottomNav
              CSS above), the same way #topIconBar used to be. ── -->
         <div id="mobileBottomNav">
-            <button onclick="bottomNav('home')" id="bnav-home" class="flex flex-col items-center justify-center gap-0.5 py-2 text-indigo-600" title="Home">
+            <button onclick="bottomNav('home')" id="bnav-home" class="mobile-bnav-btn active flex flex-col items-center justify-center gap-0.5 py-2" title="Home">
                 <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
                 <span class="text-[0.6rem] font-medium">Home</span>
             </button>
-            <button onclick="openNotifications()" id="bnav-chat" class="flex flex-col items-center justify-center gap-0.5 py-2 text-gray-400 relative dark:text-gray-500" title="Notifications">
+            <button onclick="openNotifications()" id="bnav-chat" class="mobile-bnav-btn flex flex-col items-center justify-center gap-0.5 py-2" title="Notifications">
                 <div class="relative">
                     <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
                     <span id="bnavRedDot" class="hidden absolute -top-1 -right-2 min-w-[14px] h-3.5 px-1 flex items-center justify-center bg-red-500 text-white text-[0.55rem] font-bold rounded-full border border-white leading-none"></span>
                 </div>
                 <span class="text-[0.6rem] font-medium">Notifications</span>
             </button>
-            <button onclick="openFullAccount()" id="bnav-account" class="flex flex-col items-center justify-center gap-0.5 py-2 text-gray-400 dark:text-gray-500" title="Account">
+            <button onclick="openFullAccount()" id="bnav-account" class="mobile-bnav-btn flex flex-col items-center justify-center gap-0.5 py-2" title="Account">
                 <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5.121 17.804A13.937 13.937 0 0112 16c2.5 0 4.847.655 6.879 1.804M15 10a3 3 0 11-6 0 3 3 0 016 0zm6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                 <span class="text-[0.6rem] font-medium">Account</span>
             </button>
