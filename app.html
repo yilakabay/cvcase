@@ -2477,7 +2477,7 @@
 
         async function showSavedJobsTab() {
             const listEl = document.getElementById('savedJobsList');
-            if (listEl) listEl.innerHTML = '<p class="text-sm text-gray-400 italic text-center py-10 dark:text-gray-500">Loading saved jobs…</p>';
+            if (listEl) listEl.innerHTML = '<div class="flex flex-col items-center justify-center py-10 gap-2"><span style="display:inline-block;width:18px;height:18px;border:2.5px solid #e2e8f0;border-top-color:#17A6E0;border-radius:50%;animation:spin 0.7s linear infinite;"></span><p class="text-sm text-gray-400 italic dark:text-gray-500">Loading saved jobs…</p></div>';
             savedJobsRenderLimit = SAVED_JOBS_PAGE_SIZE;
 
             // Saved jobs are rendered from fullJobsCache (the complete dataset,
@@ -2810,7 +2810,7 @@
         async function loadAllJobs(force) {
             const listEl = document.getElementById('allJobsList');
             if (allJobsCache.length > 0 && !force) { renderAllJobs(); return; }
-            listEl.innerHTML = '<p class="text-sm text-gray-400 italic text-center py-10 dark:text-gray-500">Loading jobs…</p>';
+            listEl.innerHTML = '<div class="flex flex-col items-center justify-center py-10 gap-2"><span style="display:inline-block;width:18px;height:18px;border:2.5px solid #e2e8f0;border-top-color:#17A6E0;border-radius:50%;animation:spin 0.7s linear infinite;"></span><p class="text-sm text-gray-400 italic dark:text-gray-500">Loading jobs…</p></div>';
             allJobsCache = [];
             allJobsCursorCreatedAt = null;
             allJobsCursorId = null;
@@ -10069,14 +10069,20 @@
             <!-- All Jobs sub-tab (free feed — always accessible) -->
             <div id="findjob-alljobs-panel" class="findjob-subpanel">
                 <div id="allJobsList" class="p-3 space-y-3">
-                    <p class="text-sm text-gray-400 italic text-center py-10 dark:text-gray-500">Loading jobs…</p>
+                    <div class="flex flex-col items-center justify-center py-10 gap-2">
+                        <span style="display:inline-block;width:18px;height:18px;border:2.5px solid #e2e8f0;border-top-color:#17A6E0;border-radius:50%;animation:spin 0.7s linear infinite;"></span>
+                        <p class="text-sm text-gray-400 italic dark:text-gray-500">Loading jobs…</p>
+                    </div>
                 </div>
             </div>
 
             <!-- Saved Jobs sub-tab (favorites — free for everyone) -->
             <div id="findjob-savedjobs-panel" class="findjob-subpanel hidden">
                 <div id="savedJobsList" class="p-3 space-y-3">
-                    <p class="text-sm text-gray-400 italic text-center py-10 dark:text-gray-500">Loading saved jobs…</p>
+                    <div class="flex flex-col items-center justify-center py-10 gap-2">
+                        <span style="display:inline-block;width:18px;height:18px;border:2.5px solid #e2e8f0;border-top-color:#17A6E0;border-radius:50%;animation:spin 0.7s linear infinite;"></span>
+                        <p class="text-sm text-gray-400 italic dark:text-gray-500">Loading saved jobs…</p>
+                    </div>
                 </div>
             </div>
 
