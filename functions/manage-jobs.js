@@ -108,6 +108,30 @@ function sanitizePosition(p) {
   };
 }
 
+// Drops positions that are exact duplicates of an earlier one in the same
+// array (same title + short/full description + qualification + experience,
+// trimmed and case-insensitively compared), keeping the first occurrence.
+// Guards against a job ending up with two (or more) visually-identical
+// cards in the app's "2 open positions" grouped view — seen in practice
+// from a pasted/AI-extracted posting that worded a single generic opening
+// as "2 positions available" with no distinguishing details, and from a
+// possible admin double-submit. Positions that are genuinely different in
+// any of these fields (location, shift, a slightly different description,
+// etc.) are never touched.
+function dedupePositions(positions) {
+  const seen = new Set();
+  const out = [];
+  for (const p of positions) {
+    const key = [p.title, p.shortDescription, p.fullDescription, p.qualification, p.experience]
+      .map(v => (v || '').toString().trim().toLowerCase())
+      .join('\u0001');
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(p);
+  }
+  return out;
+}
+
 exports.handler = async (event, context) => {
   context.callbackWaitsForEmptyEventLoop = false;
 
@@ -223,7 +247,7 @@ exports.handler = async (event, context) => {
         company:    job.company.toString().trim(),
         sourceUrl:  job.sourceUrl ? job.sourceUrl.toString().trim() : null,
         logo,
-        positions:  job.positions.map(sanitizePosition),
+        positions:  dedupePositions(job.positions.map(sanitizePosition)),
         // From the free-AI job-filtering prompt's JSON output — drives the
         // 💎 NGO / 🌍 Remote badge on the Telegram post and the app's job
         // card/detail view. Both default false when the pasted JSON omits
@@ -248,7 +272,7 @@ exports.handler = async (event, context) => {
       const update = { updatedAt: new Date() };
       const unset = {};
       if (job.company) update.company = job.company.toString().trim();
-      if (Array.isArray(job.positions)) update.positions = job.positions.map(sanitizePosition);
+      if (Array.isArray(job.positions)) update.positions = dedupePositions(job.positions.map(sanitizePosition));
       if (job.status) update.status = job.status;
       if (job.isNGO !== undefined) update.isNGO = !!job.isNGO;
       if (job.isRemote !== undefined) update.isRemote = !!job.isRemote;

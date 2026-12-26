@@ -2572,6 +2572,25 @@
             });
 
             return groups.map(({ job, items }) => {
+                // Collapse positions that are content-identical (same title,
+                // short/full description, qualification, experience) down to
+                // one card. A job can end up with duplicate-content position
+                // entries from a pasted/AI-extracted posting that worded a
+                // single generic opening as "N positions available" with no
+                // distinguishing details (manage-jobs.js now guards against
+                // this for newly created/edited jobs, but this also covers
+                // jobs that already had the duplicate stored before that).
+                // Two entries differing in anything real (location, shift,
+                // salary, a different description) are left as separate cards.
+                const seenContent = new Set();
+                items = items.filter(({ pos }) => {
+                    const key = [pos.title, pos.shortDescription, pos.fullDescription, pos.qualification, pos.experience]
+                        .map(v => (v || '').toString().trim().toLowerCase())
+                        .join('\u0001');
+                    if (seenContent.has(key)) return false;
+                    seenContent.add(key);
+                    return true;
+                });
                 const positionsHtml = items.map(({ pos, posIdx, score, reasonText }, i) => {
                     const scoreHtml = (typeof score === 'number')
                         ? `<span class="${score >= 80 ? 'bg-emerald-50 text-emerald-700' : score >= 60 ? 'bg-amber-50 text-amber-700' : 'bg-gray-100 text-gray-600'} text-xs font-bold px-2.5 py-1 rounded-full flex-shrink-0">${score}% match</span>`
