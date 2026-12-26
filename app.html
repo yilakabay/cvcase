@@ -206,11 +206,34 @@
         }
         .mobile-bnav-btn { color: rgba(255,255,255,0.68) !important; position: relative; transition: color .15s ease; }
         .mobile-bnav-btn.active { color: #fff !important; }
-        .mobile-bnav-btn.active::before {
-            content: ""; position: absolute; top: 2px; left: 50%; transform: translateX(-50%);
-            width: 6px; height: 6px; border-radius: 50%; background: #fff;
-            box-shadow: 0 0 4px rgba(255,255,255,0.7);
+        /* Active tab's own icon is hidden — the floating .nav-ball (below)
+           shows that icon instead, raised above the bar. Label stays put. */
+        .bnav-icon { transition: opacity .15s ease; }
+        .mobile-bnav-btn.active .bnav-icon { opacity: 0; }
+
+        /* Floating white "ball" that sits on top of the bar above whichever
+           tab is active, half poking above the bar's top edge and half
+           embedded in it — reads as the bar being pressed down under it.
+           One shared element, moved/re-iconed via JS (positionNavBall())
+           rather than three separate copies, so it slides smoothly between
+           tabs instead of jumping. */
+        .nav-ball {
+            position: absolute; top: -18px; width: 38px; height: 38px;
+            border-radius: 50%; background: #fff;
+            display: flex; align-items: center; justify-content: center;
+            box-shadow: 0 6px 14px rgba(0,0,0,0.28), 0 2px 5px rgba(0,0,0,0.18);
+            transition: left .25s cubic-bezier(.4,0,.2,1);
+            z-index: 2; pointer-events: none;
         }
+        .nav-ball::after {
+            /* Soft shadow pooling where the ball meets the bar, to sell the
+               "pressed in" look rather than just a circle floating on top. */
+            content: ""; position: absolute; left: 50%; bottom: 2px; transform: translateX(-50%);
+            width: 46px; height: 16px; border-radius: 50%;
+            background: radial-gradient(ellipse at center, rgba(0,60,90,0.4) 0%, rgba(0,60,90,0) 72%);
+            z-index: -1;
+        }
+        .nav-ball svg { color: var(--brand-600); width: 19px; height: 19px; }
         #mobileCard { padding-bottom: var(--bottom-bar-height, 54px) !important; }
         #accountFullPageBody, #notificationFullPageBody { padding-bottom: var(--bottom-bar-height, 54px) !important; }
 
@@ -2025,6 +2048,13 @@
             // makes it fully independent of whatever else in onload might
             // fail later (session restore, profile load, tab switch, etc.).
             handleTelegramJobDeepLink();
+
+            // Place the floating bottom-nav "ball" over Home (the default
+            // active tab) now that button layout actually exists. Kept
+            // independent of everything below for the same reason as the
+            // deep-link call above — a later failure here should never be
+            // able to take this down with it.
+            positionNavBall('home');
 
             let savedUserId  = localStorage.getItem('cv_userId');
             let savedToken   = localStorage.getItem('cv_sessionToken');
@@ -4271,6 +4301,35 @@
             try { localStorage.setItem('cv_sidebarOpen', nowOpen ? '1' : '0'); } catch(_) {}
         }
 
+        // Icon markup for the floating nav ball (positionNavBall), kept as a
+        // single source here rather than duplicated from each button's own
+        // <svg> so the ball's icon always matches whichever tab it moved to.
+        const BNAV_BALL_ICONS = {
+            home: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>',
+            chat: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>',
+            account: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5.121 17.804A13.937 13.937 0 0112 16c2.5 0 4.847.655 6.879 1.804M15 10a3 3 0 11-6 0 3 3 0 016 0zm6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>'
+        };
+
+        // Slides the floating .nav-ball to sit above whichever tab is active,
+        // re-icons it to match, and hides that tab's own (now-redundant)
+        // icon (see .mobile-bnav-btn.active .bnav-icon in CSS). Positioned by
+        // the button's actual layout (offsetLeft/offsetWidth) rather than a
+        // fixed 1/3-2/3 split, so it stays correct across screen widths.
+        function positionNavBall(section) {
+            const ball = document.getElementById('navBall');
+            const btn = document.getElementById('bnav-' + section);
+            const nav = document.getElementById('mobileBottomNav');
+            if (!ball || !btn || !nav) return;
+            ball.innerHTML = BNAV_BALL_ICONS[section] || '';
+            const center = btn.offsetLeft + btn.offsetWidth / 2;
+            ball.style.left = center + 'px';
+            ball.style.transform = 'translateX(-50%)';
+        }
+        window.addEventListener('resize', () => {
+            const current = document.querySelector('.mobile-bnav-btn.active');
+            if (current) positionNavBall(current.id.replace('bnav-', ''));
+        });
+
         function bottomNav(section) {
             ['home','chat','account'].forEach(id => {
                 const btn = document.getElementById('bnav-' + id);
@@ -4278,6 +4337,7 @@
             });
             const active = document.getElementById('bnav-' + section);
             if (active) active.classList.add('active');
+            positionNavBall(section);
 
             // Keep the desktop sidebar's active-state highlighting in sync too
             const sidebarIdFor = { home: 'sidebar-home', chat: 'sidebar-chat', account: 'sidebar-account' };
@@ -9884,20 +9944,22 @@
              CSS above), the same way #topIconBar used to be. ── -->
         <div id="mobileBottomNav">
             <button onclick="bottomNav('home')" id="bnav-home" class="mobile-bnav-btn active flex flex-col items-center justify-center gap-0.5 py-2" title="Home">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+                <span class="bnav-icon"><svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg></span>
                 <span class="text-[0.6rem] font-medium">Home</span>
             </button>
             <button onclick="openNotifications()" id="bnav-chat" class="mobile-bnav-btn flex flex-col items-center justify-center gap-0.5 py-2" title="Notifications">
-                <div class="relative">
+                <div class="relative bnav-icon">
                     <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
                     <span id="bnavRedDot" class="hidden absolute -top-1 -right-2 min-w-[14px] h-3.5 px-1 flex items-center justify-center bg-red-500 text-white text-[0.55rem] font-bold rounded-full border border-white leading-none"></span>
                 </div>
                 <span class="text-[0.6rem] font-medium">Notifications</span>
             </button>
             <button onclick="openFullAccount()" id="bnav-account" class="mobile-bnav-btn flex flex-col items-center justify-center gap-0.5 py-2" title="Account">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5.121 17.804A13.937 13.937 0 0112 16c2.5 0 4.847.655 6.879 1.804M15 10a3 3 0 11-6 0 3 3 0 016 0zm6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                <span class="bnav-icon"><svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5.121 17.804A13.937 13.937 0 0112 16c2.5 0 4.847.655 6.879 1.804M15 10a3 3 0 11-6 0 3 3 0 016 0zm6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg></span>
                 <span class="text-[0.6rem] font-medium">Account</span>
             </button>
+            <!-- Floating "ball" — raised above the active tab, see positionNavBall() -->
+            <div id="navBall" class="nav-ball"></div>
         </div>
 
         <!-- ── Tabs (Letter / Merger / Find Job) — only relevant on the Home
