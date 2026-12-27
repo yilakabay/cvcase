@@ -4,6 +4,19 @@
 /app.html
   Cache-Control: no-cache, no-store, must-revalidate
 
+# Netlify's pretty-URL resolution (serving app.html's content for a request
+# to /app) happens AFTER _headers is matched, not before — _headers matches
+# the literal request path, so the rule above for "/app.html" was silently
+# never applying to a request for plain "/app". That one-character gap is
+# exactly the URL the Telegram bot's menu button uses (and the in-app
+# "open web version" fallback link), and without an explicit no-cache header
+# it fell back to Netlify's normal static-asset caching — so a user hitting
+# "/app" could go on being served a stale, pre-fix copy of the whole app
+# indefinitely after a deploy, with no code difference from "/app.html"
+# whatsoever (which never had this problem). Mirror the same header here.
+/app
+  Cache-Control: no-cache, no-store, must-revalidate
+
 /index.html
   Cache-Control: no-cache, no-store, must-revalidate
 
