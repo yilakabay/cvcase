@@ -50,7 +50,25 @@ const client = new MongoClient(uri, { maxPoolSize: 10, minPoolSize: 1, maxIdleTi
 
 // The app's live Mini App URL — tapping this button opens it directly inside
 // Telegram without leaving the chat.
-const CVcase_APP_URL = 'https://cvcase.netlify.app/app';
+//
+// IMPORTANT: Telegram's own client caches a Mini App's web_app.url by its
+// exact string (query string included), independently of whatever
+// Cache-Control headers app.html itself sends — those only govern a normal
+// browser's cache, not Telegram's in-app WebView cache for this one launch
+// URL. Since the URL was previously a bare constant that never changed, a
+// user's Telegram client could go on serving the HTML/CSS it fetched the
+// *first* time that user ever opened the app, no matter how many times
+// app.html was fixed and redeployed afterwards on Netlify — e.g. a dark-mode
+// contrast fix that is correctly live on the server can still appear broken
+// for an existing user, because their Telegram client never asked for it
+// again. appUrlForToday() appends a day-granularity version query param so
+// returning users get a URL Telegram hasn't cached yet at least once a day;
+// see ensureAppMenuButton() below for how that's kept in sync going forward
+// for users who already had the old, unversioned URL stored.
+function appUrlForToday() {
+  const ymd = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  return `https://cvcase.netlify.app/app?v=${ymd}`;
+}
 
 function httpsPost(url, payload) {
   return new Promise((resolve, reject) => {
@@ -79,7 +97,7 @@ function httpsPost(url, payload) {
 async function setAppMenuButton(botToken, chatId) {
   const res = await httpsPost(`https://api.telegram.org/bot${botToken}/setChatMenuButton`, {
     chat_id: chatId,
-    menu_button: { type: 'web_app', text: '🚀 Open App', web_app: { url: CVcase_APP_URL } }
+    menu_button: { type: 'web_app', text: '🚀 Open App', web_app: { url: appUrlForToday() } }
   });
   if (!res || res.ok !== true) {
     console.error('setChatMenuButton failed:', JSON.stringify(res));
@@ -124,15 +142,29 @@ const shareOnlyKeyboard = {
 // reply keyboard.
 
 async function ensureAppMenuButton(botToken, chatId, tgUserId, tgCol) {
+  // Re-set (not just set-once): the URL is versioned by day now (see
+  // appUrlForToday() above) specifically so that Telegram's client-side
+  // cache for this user's Mini App gets busted at least once a day, instead
+  // of a user who registered long ago being stuck forever on whatever
+  // HTML/CSS their client fetched the very first time — which is exactly
+  // what the old `if (rec && rec.appMenuButtonSet) return;` guard caused,
+  // since it never ran again once true. Comparing against today's version
+  // keeps this to one extra Telegram API call per active user per day, not
+  // per message.
+  const today = new Date().toISOString().slice(0, 10).replace(/-/g, '');
   const rec = await tgCol.findOne({ tgUserId });
-  if (rec && rec.appMenuButtonSet) return;
+  if (rec && rec.appMenuButtonVersion === today) return;
   // Previously also sent a "✅ Phone number confirmed." message with
   // remove_keyboard:true right here — removed, since that's precisely what
   // made the share button vanish the moment a phone was linked. The menu
   // button is independent of any chat message, so it can just be set
   // silently.
   await setAppMenuButton(botToken, chatId);
-  await tgCol.updateOne({ tgUserId }, { $set: { appMenuButtonSet: true } }, { upsert: true });
+  await tgCol.updateOne(
+    { tgUserId },
+    { $set: { appMenuButtonVersion: today }, $unset: { appMenuButtonSet: '' } },
+    { upsert: true }
+  );
 }
 
 async function sendAppMessage(botToken, chatId, tgUserId, tgCol, text) {
