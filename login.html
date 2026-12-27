@@ -36,7 +36,14 @@
             --bg:           #1e1e21;
             --card:         #2a2a2e;
             --card-2:       #232326;
-            --indigo-light: rgba(0,136,204,0.15);
+            --indigo-light: rgba(114,106,215,0.18);
+            /* --indigo is Warm Obsidian Charcoal (#111318) — near-black, so
+               it's invisible wherever it's used as plain text/border color
+               (.text-link, focus outlines) against this dark background.
+               Solid-fill uses (.btn-indigo, white text on top) don't need
+               this override, but it's harmless for those too. */
+            --indigo:       #726AD7;
+            --indigo-dark:  #4338CA;
         }
 
         html, body {
@@ -292,6 +299,11 @@
         .auth-step { transition: opacity 0.2s; }
         .auth-step.hidden { display: none; }
         .hidden { display: none; }
+
+        /* Brand logo: the icon's two "ink" polygons are always #111318 for
+           contrast on light backgrounds — invisible on the dark-mode
+           background. Targets the fill attribute directly. */
+        html.dark svg polygon[fill="#111318"] { fill: #F8FAFC !important; }
     </style>
     <!-- Telegram Mini App SDK — used to detect Telegram theme, and (when this
          page happens to be opened inside Telegram) to silently log the user

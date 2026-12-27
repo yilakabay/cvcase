@@ -645,6 +645,63 @@
         .fj-subtab-pill   { border-radius: 999px !important; }
 
         /* ══════════════════════════════════════════════════════════════════
+           DARK MODE FIX — the `indigo` Tailwind scale was repointed to Warm
+           Obsidian Charcoal (#111318, near-black) for the rebrand, so every
+           existing bg-indigo-500 "solid button fill" instance still reads
+           fine (white text on a dark fill, in both themes — see the gradient
+           override above). But a lot of OTHER elements use text-indigo-*/
+           border-indigo-*/ring-indigo-* as a plain accent color rather than
+           a solid fill — the Apply button outline, active tab text, the
+           company name on a job card, the active letter-template ring, the
+           "Application Letter" page title, a notification back-arrow, retry
+           links, etc. Those never got a `dark:` variant because indigo used
+           to be a vivid blue that read fine on a dark background too — now
+           that it's near-black, all of them disappear against the dark-mode
+           charcoal background/cards. Flip them to a light, legible shade in
+           dark mode instead (text → the off-white used elsewhere in dark
+           mode for headings; soft indigo-50/100 chips → a translucent violet
+           tint instead of literally-white, matching the existing emerald/
+           amber-50 dark-mode pattern above). This is additive and loads
+           after everything else, so it also safely overrides any one-off
+           `dark:text-indigo-200`-style fix already present on a few elements. */
+        html.dark [class~="text-indigo-400"], html.dark [class~="text-indigo-500"],
+        html.dark [class~="text-indigo-600"], html.dark [class~="text-indigo-700"] { color: #F8FAFC !important; }
+        html.dark [class~="hover:text-indigo-500"]:hover, html.dark [class~="hover:text-indigo-600"]:hover,
+        html.dark [class~="hover:text-indigo-700"]:hover { color: #F8FAFC !important; }
+        html.dark [class~="border-indigo-200"], html.dark [class~="border-indigo-300"],
+        html.dark [class~="border-indigo-400"], html.dark [class~="border-indigo-500"],
+        html.dark [class~="border-indigo-600"] { border-color: #726AD7 !important; }
+        /* border-indigo-400 + border-t-transparent "gap" spinners: the rule
+           above sets all 4 sides via the border-color shorthand, which would
+           re-solidify the deliberately-transparent top edge — pin it back
+           after. */
+        html.dark [class~="border-indigo-400"][class~="border-t-transparent"] { border-top-color: transparent !important; }
+        html.dark [class~="ring-indigo-300"], html.dark [class~="ring-indigo-400"],
+        html.dark [class~="ring-indigo-500"] { --tw-ring-color: #F8FAFC !important; }
+        html.dark [class~="bg-indigo-50"], html.dark [class~="bg-indigo-100"] { background-color: rgba(114,106,215,0.18) !important; }
+        html.dark [class~="hover:bg-indigo-50"]:hover, html.dark [class~="hover:bg-indigo-100"]:hover { background-color: rgba(114,106,215,0.26) !important; }
+
+        /* Desktop tab bar (App Letter / PDF Merger / Find Job / CV): active
+           label + underline use the same hardcoded Obsidian hex directly
+           (not a Tailwind class, so the rule above can't catch it). */
+        html.dark .desktop-tab-btn.active, html.dark .desktop-tab-btn:not(.active):hover { color: #F8FAFC !important; }
+        html.dark .desktop-tab-btn.active::after { background: #F8FAFC !important; }
+
+        /* Letter-generation progress spinner: the ring's "gap" color is set
+           inline (style="...border-top-color:#111318..."), which is now
+           near-invisible against the same charcoal the dark-mode card sits
+           on. !important here beats the inline (non-!important) style. */
+        html.dark #dc-currentStepDot { border-color: #3a3a3f !important; border-top-color: #F8FAFC !important; }
+        html.dark .loading-overlay-spinner { border-color: #3a3a3f !important; border-top-color: #726AD7 !important; }
+
+        /* Brand logo: the icon's two "ink" polygons are always #111318 so
+           they read clearly on a white/light background, but that's the
+           same near-black as the dark-mode background — invisible there.
+           Targets the SVG's fill *attribute* directly (no markup change
+           needed everywhere the logo is inlined), and only in dark mode. */
+        html.dark svg polygon[fill="#111318"] { fill: #F8FAFC !important; }
+
+        /* ══════════════════════════════════════════════════════════════════
     </style>
     <!-- Telegram Mini App SDK — provides window.Telegram.WebApp for detecting
          whether this page is actually running inside Telegram (vs. a normal
@@ -8997,9 +9054,12 @@
 <!-- Loading Overlay -->
 <div id="loadingOverlay" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[9997]">
     <div class="bg-white rounded-2xl shadow-2xl p-8 max-w-md w-full mx-4 text-center dark:bg-gray-900">
-        <!-- Logo draw/erase animation -->
+        <!-- Plain spinner — not the logo: a static/non-animating brand mark
+             sitting on a "please wait" dialog reads as a frozen UI, and its
+             near-black ink polygons also vanish in dark mode. A spinner is
+             theme-proof and actually communicates "in progress". -->
         <div class="flex justify-center mb-5">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" id="logoAnimSvg" style="width:60px;height:auto;display:block;"><polygon points="10,10 52,10 102,60 60,102 48,90 78,60 45,27 27,27 27,52 18,60 10,52" fill="#111318"/><polygon points="10,68 18,60 27,68 27,93 45,93 60,108 52,110 10,110" fill="#111318"/><polygon points="68,10 110,10 110,52 102,60 93,52 93,27 75,27 42,60 60,78 48,90 18,60" fill="#4338CA"/><polygon points="93,68 102,60 110,68 110,110 68,110 60,102 72,90 75,93 93,93" fill="#10B981"/></svg>
+            <div style="width:40px;height:40px;border:3px solid #e5e7eb;border-top-color:#4338CA;border-radius:50%;animation:spin 0.8s linear infinite;" class="loading-overlay-spinner"></div>
         </div>
         <h3 id="loadingMessage" class="text-lg font-semibold text-gray-800 mb-2 dark:text-gray-100">Processing...</h3>
         <p class="text-sm text-gray-500 mt-1 dark:text-gray-400">Please wait while we process your request</p>
@@ -10595,10 +10655,12 @@
 
         <!-- CV processing overlay — sits inside drawer scrollable area, shown during extraction -->
         <div id="drawerCvOverlay" class="hidden absolute inset-0 bg-white bg-opacity-97 flex flex-col items-center justify-center z-10 dark:bg-gray-900" style="border-radius:inherit;">
-            <!-- Brand logo loading animation -->
+            <!-- Plain spinner — a static logo here reads as a frozen UI during
+                 a multi-second extraction step, and its near-black ink would
+                 also vanish against the dark-mode overlay background. -->
             <div id="drawerCvOverlaySpinner" class="flex flex-col items-center select-none">
                 <div class="relative flex items-center justify-center mb-4">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" style="height:72px;width:auto;display:block;"><polygon points="10,10 52,10 102,60 60,102 48,90 78,60 45,27 27,27 27,52 18,60 10,52" fill="#111318"/><polygon points="10,68 18,60 27,68 27,93 45,93 60,108 52,110 10,110" fill="#111318"/><polygon points="68,10 110,10 110,52 102,60 93,52 93,27 75,27 42,60 60,78 48,90 18,60" fill="#4338CA"/><polygon points="93,68 102,60 110,68 110,110 68,110 60,102 72,90 75,93 93,93" fill="#10B981"/></svg>
+                    <div style="width:48px;height:48px;border:3.5px solid #e5e7eb;border-top-color:#4338CA;border-radius:50%;animation:spin 0.8s linear infinite;" class="loading-overlay-spinner"></div>
                 </div>
                 <p class="text-xs text-gray-400 mt-2 font-medium dark:text-gray-500">Organising your CV...</p>
             </div>
