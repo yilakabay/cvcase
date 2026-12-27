@@ -15,7 +15,7 @@
 //                       ("at the mean time i can close the prize").
 //
 // This is the admin-facing control surface for the signup bonus every new
-// CVcase account receives — see functions/lib/signup-bonus.js for how a
+// Duka Sira account receives — see functions/lib/signup-bonus.js for how a
 // campaign's budget is atomically reserved per-signup and auto-closed when
 // exhausted. This file only ever touches the `bonus_campaigns` collection;
 // it never grants CT to a user directly (that happens at signup time).

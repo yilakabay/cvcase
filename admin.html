@@ -3,11 +3,47 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>CVcase Admin</title>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+  <title>Duka Sira Admin</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/brand/icon.svg">
+  <link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700&display=swap" rel="stylesheet">
   <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    // Brand color: Duka Sira 3-tier system, matching app.html and cv.html —
+    // "indigo" = Warm Obsidian Charcoal (dominant), "violet" = Signal Indigo
+    // (Duka AI accent), "emerald" = Jade Mint (outcome/verification accent).
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+            display: ['"Plus Jakarta Sans"', 'Inter', 'ui-sans-serif', 'sans-serif'],
+          },
+          colors: {
+            indigo: {
+              50:  '#F5F6F6', 100: '#E7E7E8', 200: '#C6C6C8', 300: '#9B9C9E',
+              400: '#585A5D', 500: '#111318', 600: '#0E1014', 700: '#0C0D11',
+              800: '#090A0D', 900: '#07080A',
+            },
+            violet: {
+              50:  '#F6F5FC', 100: '#E8E7F9', 200: '#C7C3EF', 300: '#A19CE4',
+              400: '#726AD7', 500: '#4338CA', 600: '#3930AC', 700: '#2F278D',
+              800: '#251F6F', 900: '#1B1651',
+            },
+            emerald: {
+              50:  '#F3FCF9', 100: '#E2F7F0', 200: '#B3E9D7', 300: '#7ED9BB',
+              400: '#45C89D', 500: '#10B981', 600: '#0E9D6E', 700: '#0B825A',
+              800: '#096647', 900: '#064A34',
+            },
+          },
+        },
+      },
+    };
+  </script>
   <style>
     body { background: #f1f5f9; font-family: 'Inter', sans-serif; }
+    h1, h2, h3, .font-display, .brand-wordmark { font-family: 'Plus Jakarta Sans', 'Inter', sans-serif; font-weight: 700; }
+    .brand-wordmark { letter-spacing: -0.025em; font-weight: 600; }
 
     /* ── Top bar ─────────────────────────────────────────────────────── */
     #topBar {
@@ -129,7 +165,7 @@
 <div id="authWrapper" class="min-h-screen flex items-center justify-center p-4">
   <div class="w-full max-w-lg">
     <div id="authPanel" class="bg-white rounded-2xl shadow-lg p-8">
-      <h1 class="text-2xl font-bold text-indigo-600 text-center mb-1">CVcase Admin</h1>
+      <h1 class="text-2xl font-bold text-indigo-600 text-center mb-1">Duka Sira Admin</h1>
       <p id="authSubtitle" class="text-sm text-center text-gray-500 mb-6">Payment Verification</p>
 
       <div id="loginForm">
@@ -182,7 +218,7 @@
           <span class="menu-icon-line" style="width:100%;"></span>
         </div>
       </button>
-      <span class="text-base font-bold text-indigo-600">CVcase Admin</span>
+      <span class="text-base font-bold text-indigo-600">Duka Sira Admin</span>
       <span class="hidden sm:inline text-xs bg-indigo-100 text-indigo-600 font-semibold px-2 py-0.5 rounded-full">Dashboard</span>
     </div>
     <div class="flex items-center gap-4">
@@ -2386,7 +2422,7 @@
   }
 
   // Posts an entire job (every position on it, as one combined message or a
-  // short chunked run if it's too long for one) to the "CVcase Jobs"
+  // short chunked run if it's too long for one) to the "Duka Sira Jobs"
   // Telegram channel (functions/post-job-telegram.js) — deliberately manual
   // (not auto-fired on 'create'), so the admin controls exactly when it goes
   // out and can fix a typo first.
@@ -2396,7 +2432,7 @@
     try {
       const { ok, data } = await api('post-job-telegram', { token: adminToken, jobId });
       if (!ok) throw new Error(data.error || 'Failed to post to Telegram.');
-      showToast('Posted to CVcase Jobs!', 'success');
+      showToast('Posted to Duka Sira Jobs!', 'success');
       loadPostedJobs(); // re-render so this job now shows "✓ Posted"
     } catch (err) {
       showToast(err.message, 'error');

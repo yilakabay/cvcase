@@ -3,15 +3,17 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Log in — CVcase</title>
-    <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700;800&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+    <title>Log in — Duka Sira</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+<link rel="icon" type="image/svg+xml" href="/assets/brand/icon.svg">
+<link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png">
     <style>
         *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
         :root {
-            --indigo:       #0088CC;
-            --indigo-dark:  #006999;
-            --indigo-light: #EBF7FC;
+            --indigo:       #111318;
+            --indigo-dark:  #0C0D11;
+            --indigo-light: #F5F6F6;
             --green:        #22c55e;
             --green-dark:   #16a34a;
             --orange:       #f97316;
@@ -39,7 +41,7 @@
 
         html, body {
             height: 100%;
-            font-family: 'DM Sans', sans-serif;
+            font-family: 'Inter', sans-serif;
             background: var(--bg);
             color: var(--text);
             transition: background 0.15s, color 0.15s;
@@ -86,7 +88,7 @@
         }
 
         .mobile-logo-text {
-            font-family: 'Sora', sans-serif;
+            font-family: 'Plus Jakarta Sans', sans-serif;
             font-size: 1.4rem;
             font-weight: 800;
             color: var(--text);
@@ -95,7 +97,7 @@
         .mobile-logo-text span { color: var(--text); }
 
         .form-title {
-            font-family: 'Sora', sans-serif;
+            font-family: 'Plus Jakarta Sans', sans-serif;
             font-size: 1.6rem;
             font-weight: 700;
             letter-spacing: -0.025em;
@@ -129,7 +131,7 @@
             padding: 11px 14px;
             border: 1.5px solid var(--border);
             border-radius: 10px;
-            font-family: 'DM Sans', sans-serif;
+            font-family: 'Inter', sans-serif;
             font-size: 0.9rem;
             color: var(--text);
             background: var(--card);
@@ -169,7 +171,7 @@
             width: 100%;
             padding: 12px 20px;
             border-radius: 10px;
-            font-family: 'Sora', sans-serif;
+            font-family: 'Plus Jakarta Sans', sans-serif;
             font-weight: 700;
             font-size: 0.9rem;
             cursor: pointer;
@@ -208,7 +210,7 @@
         .text-link {
             background: none;
             border: none;
-            font-family: 'DM Sans', sans-serif;
+            font-family: 'Inter', sans-serif;
             font-size: 0.83rem;
             color: var(--indigo);
             cursor: pointer;
@@ -231,7 +233,7 @@
             margin: 0 auto 16px;
         }
         html.dark .step-icon-wrap[style*="background:#dbeafe"] { background: rgba(59,130,246,0.18) !important; }
-        html.dark .step-icon-wrap[style*="background:#EBF7FC"] { background: rgba(0,136,204,0.18) !important; }
+        html.dark .step-icon-wrap[style*="background:#F5F6F6"] { background: rgba(17,19,24,0.12) !important; }
 
         #toastContainer {
             position: fixed;
@@ -320,8 +322,8 @@
 
 <div id="loadingOverlay">
     <div class="loading-box">
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="278 288 562 342" style="width:52px;height:52px;display:block;margin:0 auto 16px;"><path d="M438.71 298.43C451.9 297.2 465.27 297.76 478.5 297.76C499.5 297.76 520.5 297.75 541.5 297.76C552.72 297.77 572.7 295.66 569.76 313.43C568.97 318.25 565.64 322.6 563.32 326.79C558.34 335.78 553.12 344.7 548.34 353.8C546.1 358.07 543.38 366.25 538.75 368.3C533.82 370.5 517.64 369.11 511.5 369.1C490.23 369.06 468.74 368.24 447.5 369.24C395.96 371.66 357.98 416.6 361.71 467.5C365.17 514.61 404.06 549.67 450.54 551.57C466.47 552.22 482.56 551.72 498.5 551.66C503.64 551.64 514.83 550.26 519.23 552.32C522.34 553.77 527.38 563.76 529.56 566.93C536.1 576.45 542.37 586.2 548.54 595.97C550.32 598.79 552.64 601.46 553.91 604.57C556.8 611.7 553.74 619.31 546.44 621.93C539.65 624.36 530.63 622.88 523.5 622.88C508.17 622.88 492.83 622.88 477.5 622.89C461.52 622.9 445.33 623.56 429.5 620.92C386.28 613.73 347.25 589.26 322.12 553.34C308.86 534.39 299.35 512.23 295.19 489.45C278.25 396.62 344.57 307.26 438.71 298.43Z" fill="#0088CC"/><path d="M830.97 297.5C830.37 304.39 821.83 314.33 817.93 320.38C806.81 337.61 795.88 354.95 784.53 372.03C762.12 405.73 740.57 440.02 718.41 473.87C702.45 498.25 685.98 522.36 670.58 547.09C659.13 565.47 647.04 583.56 635.11 601.64C630.33 608.88 626.27 619.04 617.47 622C611.35 624.05 604.83 622.75 599.98 618.52C597.08 616 595.43 612.37 593.33 609.21C588.25 601.55 583.7 593.55 578.55 585.94C569.35 572.35 561.11 558.08 552.26 544.26C536.88 520.27 521.45 496.33 506.37 472.15C500.61 462.91 494.91 453.6 489.01 444.45C486 439.78 481.77 435.21 482.22 429.5C485.51 425.48 489.61 425.76 494.5 425.72C501.83 425.66 509.17 425.75 516.5 425.74C528.04 425.74 539.43 424.63 549.75 430.72C559.92 436.71 564.65 448.15 570.73 457.75C580.71 473.49 590.23 489.53 600.39 505.14C604.13 510.88 607.14 517.46 611.5 522.71C615.92 518.28 618.87 512 622.22 506.71C627.64 498.17 633.12 489.65 638.63 481.16C662.54 444.33 685.46 406.83 709.73 370.25C717.2 359 724.34 347.54 731.75 336.26C736.8 328.56 741.31 320.95 747.97 314.47C765.03 297.85 785.49 293.48 808.5 293.3C815.1 293.25 827.17 290.83 830.97 297.5Z" fill="#0088CC"/></svg>
-        <p id="loadMsg" style="font-family:'Sora',sans-serif;font-weight:600;font-size:0.95rem;color:var(--text);">Processing…</p>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" style="height:52px;width:auto;display:block;"><polygon points="10,10 52,10 102,60 60,102 48,90 78,60 45,27 27,27 27,52 18,60 10,52" fill="#111318"/><polygon points="10,68 18,60 27,68 27,93 45,93 60,108 52,110 10,110" fill="#111318"/><polygon points="68,10 110,10 110,52 102,60 93,52 93,27 75,27 42,60 60,78 48,90 18,60" fill="#4338CA"/><polygon points="93,68 102,60 110,68 110,110 68,110 60,102 72,90 75,93 93,93" fill="#10B981"/></svg>
+        <p id="loadMsg" style="font-family:'Plus Jakarta Sans',sans-serif;font-weight:600;font-size:0.95rem;color:var(--text);">Processing…</p>
         <p style="font-size:0.78rem;color:var(--text-3);margin-top:6px;">Please wait</p>
     </div>
 </div>
@@ -331,8 +333,8 @@
         <div class="form-box">
 
             <div class="mobile-logo">
-                <svg width="48" height="28" xmlns="http://www.w3.org/2000/svg" viewBox="278 288 562 342"><path d="M438.71 298.43C451.9 297.2 465.27 297.76 478.5 297.76C499.5 297.76 520.5 297.75 541.5 297.76C552.72 297.77 572.7 295.66 569.76 313.43C568.97 318.25 565.64 322.6 563.32 326.79C558.34 335.78 553.12 344.7 548.34 353.8C546.1 358.07 543.38 366.25 538.75 368.3C533.82 370.5 517.64 369.11 511.5 369.1C490.23 369.06 468.74 368.24 447.5 369.24C395.96 371.66 357.98 416.6 361.71 467.5C365.17 514.61 404.06 549.67 450.54 551.57C466.47 552.22 482.56 551.72 498.5 551.66C503.64 551.64 514.83 550.26 519.23 552.32C522.34 553.77 527.38 563.76 529.56 566.93C536.1 576.45 542.37 586.2 548.54 595.97C550.32 598.79 552.64 601.46 553.91 604.57C556.8 611.7 553.74 619.31 546.44 621.93C539.65 624.36 530.63 622.88 523.5 622.88C508.17 622.88 492.83 622.88 477.5 622.89C461.52 622.9 445.33 623.56 429.5 620.92C386.28 613.73 347.25 589.26 322.12 553.34C308.86 534.39 299.35 512.23 295.19 489.45C278.25 396.62 344.57 307.26 438.71 298.43Z" fill="#0088CC"/><path d="M830.97 297.5C830.37 304.39 821.83 314.33 817.93 320.38C806.81 337.61 795.88 354.95 784.53 372.03C762.12 405.73 740.57 440.02 718.41 473.87C702.45 498.25 685.98 522.36 670.58 547.09C659.13 565.47 647.04 583.56 635.11 601.64C630.33 608.88 626.27 619.04 617.47 622C611.35 624.05 604.83 622.75 599.98 618.52C597.08 616 595.43 612.37 593.33 609.21C588.25 601.55 583.7 593.55 578.55 585.94C569.35 572.35 561.11 558.08 552.26 544.26C536.88 520.27 521.45 496.33 506.37 472.15C500.61 462.91 494.91 453.6 489.01 444.45C486 439.78 481.77 435.21 482.22 429.5C485.51 425.48 489.61 425.76 494.5 425.72C501.83 425.66 509.17 425.75 516.5 425.74C528.04 425.74 539.43 424.63 549.75 430.72C559.92 436.71 564.65 448.15 570.73 457.75C580.71 473.49 590.23 489.53 600.39 505.14C604.13 510.88 607.14 517.46 611.5 522.71C615.92 518.28 618.87 512 622.22 506.71C627.64 498.17 633.12 489.65 638.63 481.16C662.54 444.33 685.46 406.83 709.73 370.25C717.2 359 724.34 347.54 731.75 336.26C736.8 328.56 741.31 320.95 747.97 314.47C765.03 297.85 785.49 293.48 808.5 293.3C815.1 293.25 827.17 290.83 830.97 297.5Z" fill="#0088CC"/></svg>
-                <span class="mobile-logo-text">CV<span>case</span></span>
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" style="height:28px;width:auto;display:inline-block;vertical-align:middle;"><polygon points="10,10 52,10 102,60 60,102 48,90 78,60 45,27 27,27 27,52 18,60 10,52" fill="#111318"/><polygon points="10,68 18,60 27,68 27,93 45,93 60,108 52,110 10,110" fill="#111318"/><polygon points="68,10 110,10 110,52 102,60 93,52 93,27 75,27 42,60 60,78 48,90 18,60" fill="#4338CA"/><polygon points="93,68 102,60 110,68 110,110 68,110 60,102 72,90 75,93 93,93" fill="#10B981"/></svg>
+                <span class="mobile-logo-text">Duka<span> Sira</span></span>
             </div>
 
             <!-- ══════════════ STEP 1: PHONE NUMBER ══════════════ -->
@@ -394,8 +396,8 @@
 
             <!-- ══════════════ STEP 3: OTP ══════════════ -->
             <div id="otpStep" class="auth-step hidden">
-                <div class="step-icon-wrap" style="background:#EBF7FC;">
-                    <svg width="26" height="26" fill="none" viewBox="0 0 24 24" stroke="#0088CC" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+                <div class="step-icon-wrap" style="background:#F5F6F6;">
+                    <svg width="26" height="26" fill="none" viewBox="0 0 24 24" stroke="#111318" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
                 </div>
                 <h2 class="form-title" style="text-align:center;">Enter Code</h2>
                 <p class="form-subtitle" style="text-align:center;">Enter the 6-digit code sent to your Telegram.</p>

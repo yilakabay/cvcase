@@ -1,6 +1,6 @@
 // functions/lib/signup-bonus.js
 //
-// The welcome gift a brand-new CVcase account receives on signup (Telegram
+// The welcome gift a brand-new Duka Sira account receives on signup (Telegram
 // Mini App onboarding via telegram-auth.js, or web OTP signup via
 // verify-otp.js) — plus the anti-abuse gate that stops someone from
 // deleting their account and registering again to collect it a second time.

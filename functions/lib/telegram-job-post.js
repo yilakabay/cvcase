@@ -1,6 +1,6 @@
 // functions/lib/telegram-job-post.js
 //
-// Shared core of "post an entire job posting to the public CVcase Jobs
+// Shared core of "post an entire job posting to the public Duka Sira Jobs
 // Telegram channel" (@cvcase_jobs, see TELEGRAM_CHANNEL_ID) — originally
 // lived only in post-job-telegram.js (the
 // admin's manual "📣 Post to Telegram" button), factored out here so

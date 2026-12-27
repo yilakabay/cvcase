@@ -76,7 +76,7 @@ exports.handler = async (event, context) => {
       const notification = {
         id:          crypto.randomUUID(),
         type:        'announcement',
-        sender:      'CVcase Official',
+        sender:      'Duka Sira Official',
         title:       title.trim(),
         body:        msgBody.trim(),
         announceId,

@@ -3,23 +3,40 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>CVcase — Build your CV</title>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<title>Duka Sira — Build your CV</title>
+<link rel="icon" type="image/svg+xml" href="/assets/brand/icon.svg">
+<link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.tailwindcss.com"></script>
 <script>
-  // Same brand override as app.html — Telegram-style blue mapped onto the
-  // "indigo" scale, so every indigo-* utility class below matches the rest
-  // of the app automatically, and dark mode is class-based (not OS-based)
-  // so it can follow Telegram's own theme setting.
+  // Same brand override as app.html — 3-tier Duka Sira color system mapped
+  // onto Tailwind's scales: "indigo" = Warm Obsidian Charcoal (dominant brand
+  // anchor), "violet" = Signal Indigo (Duka AI accent, used only for AI
+  // features), "emerald" = Jade Mint (outcome/verification accent). Dark mode
+  // is class-based (not OS-based) so it can follow Telegram's own theme.
   tailwind.config = {
     darkMode: 'class',
     theme: {
       extend: {
+        fontFamily: {
+          sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+          display: ['"Plus Jakarta Sans"', 'Inter', 'ui-sans-serif', 'sans-serif'],
+        },
         colors: {
           indigo: {
-            50:  '#EBF7FC', 100: '#D9F0FA', 200: '#B3E1F5', 300: '#80D0F0',
-            400: '#4DBEEA', 500: '#17A6E0', 600: '#0088CC', 700: '#006999',
-            800: '#004D70', 900: '#003A55',
+            50:  '#F5F6F6', 100: '#E7E7E8', 200: '#C6C6C8', 300: '#9B9C9E',
+            400: '#585A5D', 500: '#111318', 600: '#0E1014', 700: '#0C0D11',
+            800: '#090A0D', 900: '#07080A',
+          },
+          violet: {
+            50:  '#F6F5FC', 100: '#E8E7F9', 200: '#C7C3EF', 300: '#A19CE4',
+            400: '#726AD7', 500: '#4338CA', 600: '#3930AC', 700: '#2F278D',
+            800: '#251F6F', 900: '#1B1651',
+          },
+          emerald: {
+            50:  '#F3FCF9', 100: '#E2F7F0', 200: '#B3E9D7', 300: '#7ED9BB',
+            400: '#45C89D', 500: '#10B981', 600: '#0E9D6E', 700: '#0B825A',
+            800: '#096647', 900: '#064A34',
           },
         },
       },
@@ -47,6 +64,9 @@
 <style>
   body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background:#f8fafc; margin:0; }
   html.dark body { background:#1e1e21; }
+  h1, h2, h3, .font-display, .brand-wordmark { font-family: 'Plus Jakarta Sans', 'Inter', sans-serif; font-weight: 700; }
+  .brand-wordmark { letter-spacing: -0.025em; font-weight: 600; }
+  .match-pct, .tabular-nums { font-variant-numeric: tabular-nums; }
   #chatLog { scroll-behavior: smooth; }
   .msg-bubble { max-width: 82%; }
   /* Smoke-style fade for the chat top/bottom bars: content scrolling behind
@@ -68,9 +88,9 @@
   #historySidebar.open { transform: translateX(0); }
 
   /* Brand logo mark — always solid; the .thinking row next to it (dots +
-     cycling phase label) is what shows CVcase is working. See the
+     cycling phase label) is what shows Duka AI is working. See the
      "thinking indicator" block below for the dot animations. */
-  .logo-mark path { fill: #0088CC; stroke: none; }
+  .logo-mark path { fill: #111318; stroke: none; }
   /* The small brand mark no longer appears pinned at the bottom of the
      conversation — see the sidebar header for its new home instead. */
   .logo-mark { display: none !important; }
@@ -83,10 +103,10 @@
   .cv-think-dots { position:relative; width:26px; height:14px; flex-shrink:0; }
   .cv-think-dot {
     position:absolute; top:50%; left:50%; width:4px; height:4px; border-radius:50%;
-    background:#0088CC; margin:-2px 0 0 -2px; will-change:transform;
+    background:#111318; margin:-2px 0 0 -2px; will-change:transform;
   }
   .cv-think-label {
-    font-size:12px; font-weight:700; color:#0088CC; letter-spacing:.2px;
+    font-size:12px; font-weight:700; color:#111318; letter-spacing:.2px;
     display:inline-block; will-change:filter, opacity, transform;
   }
   .cv-think-label.cv-blow-out { animation: cvPhaseBlowOut .3s ease-in forwards; }
@@ -222,7 +242,7 @@
         </button>
         <h1 class="text-lg font-bold text-gray-800 dark:text-gray-100">Choose a CV template</h1>
       </div>
-      <p class="text-sm text-gray-500 dark:text-gray-400 mb-4">Pick the look you want — CVcase will build your CV using this design.</p>
+      <p class="text-sm text-gray-500 dark:text-gray-400 mb-4">Pick the look you want — Duka AI will build your CV using this design.</p>
       <!-- Thumbnail preview toggle: shows each template either with a sample
            profile photo filled in, or without one — purely a preview choice,
            it doesn't affect the actual CV that gets built. -->
@@ -283,8 +303,8 @@
   <div id="historySidebar" class="fixed inset-0 w-full bg-white dark:bg-gray-900 z-50 flex flex-col -translate-x-full transition-transform duration-200 ease-out">
     <div class="flex items-center justify-between px-4 py-3 border-b border-gray-200 dark:border-gray-700">
       <div class="flex items-center gap-2">
-        <svg viewBox="278 288 562 342" style="width:18px;height:auto;display:block;flex-shrink:0;"><path d="M438.71 298.43C451.9 297.2 465.27 297.76 478.5 297.76C499.5 297.76 520.5 297.75 541.5 297.76C552.72 297.77 572.7 295.66 569.76 313.43C568.97 318.25 565.64 322.6 563.32 326.79C558.34 335.78 553.12 344.7 548.34 353.8C546.1 358.07 543.38 366.25 538.75 368.3C533.82 370.5 517.64 369.11 511.5 369.1C490.23 369.06 468.74 368.24 447.5 369.24C395.96 371.66 357.98 416.6 361.71 467.5C365.17 514.61 404.06 549.67 450.54 551.57C466.47 552.22 482.56 551.72 498.5 551.66C503.64 551.64 514.83 550.26 519.23 552.32C522.34 553.77 527.38 563.76 529.56 566.93C536.1 576.45 542.37 586.2 548.54 595.97C550.32 598.79 552.64 601.46 553.91 604.57C556.8 611.7 553.74 619.31 546.44 621.93C539.65 624.36 530.63 622.88 523.5 622.88C508.17 622.88 492.83 622.88 477.5 622.89C461.52 622.9 445.33 623.56 429.5 620.92C386.28 613.73 347.25 589.26 322.12 553.34C308.86 534.39 299.35 512.23 295.19 489.45C278.25 396.62 344.57 307.26 438.71 298.43Z" fill="#0088CC"/><path d="M830.97 297.5C830.37 304.39 821.83 314.33 817.93 320.38C806.81 337.61 795.88 354.95 784.53 372.03C762.12 405.73 740.57 440.02 718.41 473.87C702.45 498.25 685.98 522.36 670.58 547.09C659.13 565.47 647.04 583.56 635.11 601.64C630.33 608.88 626.27 619.04 617.47 622C611.35 624.05 604.83 622.75 599.98 618.52C597.08 616 595.43 612.37 593.33 609.21C588.25 601.55 583.7 593.55 578.55 585.94C569.35 572.35 561.11 558.08 552.26 544.26C536.88 520.27 521.45 496.33 506.37 472.15C500.61 462.91 494.91 453.6 489.01 444.45C486 439.78 481.77 435.21 482.22 429.5C485.51 425.48 489.61 425.76 494.5 425.72C501.83 425.66 509.17 425.75 516.5 425.74C528.04 425.74 539.43 424.63 549.75 430.72C559.92 436.71 564.65 448.15 570.73 457.75C580.71 473.49 590.23 489.53 600.39 505.14C604.13 510.88 607.14 517.46 611.5 522.71C615.92 518.28 618.87 512 622.22 506.71C627.64 498.17 633.12 489.65 638.63 481.16C662.54 444.33 685.46 406.83 709.73 370.25C717.2 359 724.34 347.54 731.75 336.26C736.8 328.56 741.31 320.95 747.97 314.47C765.03 297.85 785.49 293.48 808.5 293.3C815.1 293.25 827.17 290.83 830.97 297.5Z" fill="#0088CC"/></svg>
-        <p class="text-sm font-bold text-gray-800 dark:text-gray-100 text-left">CVcase</p>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" style="width:18px;height:auto;display:block;"><polygon points="10,10 52,10 102,60 60,102 48,90 78,60 45,27 27,27 27,52 18,60 10,52" fill="#111318"/><polygon points="10,68 18,60 27,68 27,93 45,93 60,108 52,110 10,110" fill="#111318"/><polygon points="68,10 110,10 110,52 102,60 93,52 93,27 75,27 42,60 60,78 48,90 18,60" fill="#4338CA"/><polygon points="93,68 102,60 110,68 110,110 68,110 60,102 72,90 75,93 93,93" fill="#10B981"/></svg>
+        <p class="text-sm font-bold text-gray-800 dark:text-gray-100 text-left">Duka AI</p>
       </div>
       <button onclick="closeSidebar()" class="w-7 h-7 flex items-center justify-center rounded-full hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-500" aria-label="Close">
         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.4"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
@@ -314,7 +334,7 @@
        stay reachable via the sidebar (history icon); this tap goes
        straight to picking a template for a new CV. ────────────────────── -->
   <div id="greetingHome" class="hidden flex-1 flex-col items-center justify-center px-6 text-center">
-    <svg viewBox="278 288 562 342" style="width:2.6em;height:auto;display:block;flex-shrink:0;margin-bottom:0.5rem;"><path d="M438.71 298.43C451.9 297.2 465.27 297.76 478.5 297.76C499.5 297.76 520.5 297.75 541.5 297.76C552.72 297.77 572.7 295.66 569.76 313.43C568.97 318.25 565.64 322.6 563.32 326.79C558.34 335.78 553.12 344.7 548.34 353.8C546.1 358.07 543.38 366.25 538.75 368.3C533.82 370.5 517.64 369.11 511.5 369.1C490.23 369.06 468.74 368.24 447.5 369.24C395.96 371.66 357.98 416.6 361.71 467.5C365.17 514.61 404.06 549.67 450.54 551.57C466.47 552.22 482.56 551.72 498.5 551.66C503.64 551.64 514.83 550.26 519.23 552.32C522.34 553.77 527.38 563.76 529.56 566.93C536.1 576.45 542.37 586.2 548.54 595.97C550.32 598.79 552.64 601.46 553.91 604.57C556.8 611.7 553.74 619.31 546.44 621.93C539.65 624.36 530.63 622.88 523.5 622.88C508.17 622.88 492.83 622.88 477.5 622.89C461.52 622.9 445.33 623.56 429.5 620.92C386.28 613.73 347.25 589.26 322.12 553.34C308.86 534.39 299.35 512.23 295.19 489.45C278.25 396.62 344.57 307.26 438.71 298.43Z" fill="#0088CC"/><path d="M830.97 297.5C830.37 304.39 821.83 314.33 817.93 320.38C806.81 337.61 795.88 354.95 784.53 372.03C762.12 405.73 740.57 440.02 718.41 473.87C702.45 498.25 685.98 522.36 670.58 547.09C659.13 565.47 647.04 583.56 635.11 601.64C630.33 608.88 626.27 619.04 617.47 622C611.35 624.05 604.83 622.75 599.98 618.52C597.08 616 595.43 612.37 593.33 609.21C588.25 601.55 583.7 593.55 578.55 585.94C569.35 572.35 561.11 558.08 552.26 544.26C536.88 520.27 521.45 496.33 506.37 472.15C500.61 462.91 494.91 453.6 489.01 444.45C486 439.78 481.77 435.21 482.22 429.5C485.51 425.48 489.61 425.76 494.5 425.72C501.83 425.66 509.17 425.75 516.5 425.74C528.04 425.74 539.43 424.63 549.75 430.72C559.92 436.71 564.65 448.15 570.73 457.75C580.71 473.49 590.23 489.53 600.39 505.14C604.13 510.88 607.14 517.46 611.5 522.71C615.92 518.28 618.87 512 622.22 506.71C627.64 498.17 633.12 489.65 638.63 481.16C662.54 444.33 685.46 406.83 709.73 370.25C717.2 359 724.34 347.54 731.75 336.26C736.8 328.56 741.31 320.95 747.97 314.47C765.03 297.85 785.49 293.48 808.5 293.3C815.1 293.25 827.17 290.83 830.97 297.5Z" fill="#0088CC"/></svg>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" style="width:2.6em;height:auto;display:block;"><polygon points="10,10 52,10 102,60 60,102 48,90 78,60 45,27 27,27 27,52 18,60 10,52" fill="#111318"/><polygon points="10,68 18,60 27,68 27,93 45,93 60,108 52,110 10,110" fill="#111318"/><polygon points="68,10 110,10 110,52 102,60 93,52 93,27 75,27 42,60 60,78 48,90 18,60" fill="#4338CA"/><polygon points="93,68 102,60 110,68 110,110 68,110 60,102 72,90 75,93 93,93" fill="#10B981"/></svg>
     <p id="greetingText" class="text-xl font-bold text-gray-800 dark:text-gray-100">Good morning!</p>
     <button onclick="showGallery()" class="mt-5 px-6 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-bold hover:bg-indigo-700 transition-colors">Build your CV</button>
   </div>
@@ -341,7 +361,7 @@
       <!-- Pending file cards live inside the box, above the text, instead
            of floating above it as a separate row. -->
       <div id="pendingFilesRow" class="hidden flex gap-2 mb-2 overflow-x-auto"></div>
-      <textarea id="composerInput" rows="1" placeholder="Message CVcase…"
+      <textarea id="composerInput" rows="1" placeholder="Message Duka AI…"
         class="w-full resize-none border-0 bg-transparent px-0 py-1 text-sm focus:outline-none dark:text-gray-100 max-h-40 overflow-y-auto"
         style="height:auto;"
         oninput="autoGrowComposer(this)"></textarea>
@@ -373,7 +393,7 @@
         <svg class="w-6 h-6 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
       </div>
       <p class="text-base font-bold text-gray-800 dark:text-gray-100 mb-1">You're out of CT</p>
-      <p class="text-sm text-gray-500 dark:text-gray-400 mb-4">Top up to keep chatting with CVcase — you only pay for the tokens you actually use.</p>
+      <p class="text-sm text-gray-500 dark:text-gray-400 mb-4">Top up to keep chatting with Duka AI — you only pay for the tokens you actually use.</p>
       <div class="flex gap-2">
         <button onclick="cvDismissTopupPopup()" class="flex-1 py-2.5 rounded-full bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-200 text-sm font-semibold hover:bg-gray-200 dark:hover:bg-gray-700">Not now</button>
         <button onclick="cvGoTopUp()" class="flex-1 py-2.5 rounded-full bg-indigo-600 text-white text-sm font-bold hover:bg-indigo-700">Top Up CT</button>
@@ -462,14 +482,11 @@
 
   // Single brand mark used for BOTH states: sitting solid under the latest
   // finished reply, and (with the thinking row next to it) shown while
-  // CVcase is working. Sending a new message pulls this same element down
+  // Duka AI is working. Sending a new message pulls this same element down
   // to the bottom of the chat and starts the phase-dot indicator; when the
   // reply arrives, the indicator stops and the row is removed, leaving the
   // same solid logo spot it always had.
-  const LOGO_MARK_SVG = `<svg class="logo-mark" viewBox="278 288 562 342" style="width:28px;height:auto;display:block;flex-shrink:0;">
-    <path d="M438.71 298.43C451.9 297.2 465.27 297.76 478.5 297.76C499.5 297.76 520.5 297.75 541.5 297.76C552.72 297.77 572.7 295.66 569.76 313.43C568.97 318.25 565.64 322.6 563.32 326.79C558.34 335.78 553.12 344.7 548.34 353.8C546.1 358.07 543.38 366.25 538.75 368.3C533.82 370.5 517.64 369.11 511.5 369.1C490.23 369.06 468.74 368.24 447.5 369.24C395.96 371.66 357.98 416.6 361.71 467.5C365.17 514.61 404.06 549.67 450.54 551.57C466.47 552.22 482.56 551.72 498.5 551.66C503.64 551.64 514.83 550.26 519.23 552.32C522.34 553.77 527.38 563.76 529.56 566.93C536.1 576.45 542.37 586.2 548.54 595.97C550.32 598.79 552.64 601.46 553.91 604.57C556.8 611.7 553.74 619.31 546.44 621.93C539.65 624.36 530.63 622.88 523.5 622.88C508.17 622.88 492.83 622.88 477.5 622.89C461.52 622.9 445.33 623.56 429.5 620.92C386.28 613.73 347.25 589.26 322.12 553.34C308.86 534.39 299.35 512.23 295.19 489.45C278.25 396.62 344.57 307.26 438.71 298.43Z"/>
-    <path d="M830.97 297.5C830.37 304.39 821.83 314.33 817.93 320.38C806.81 337.61 795.88 354.95 784.53 372.03C762.12 405.73 740.57 440.02 718.41 473.87C702.45 498.25 685.98 522.36 670.58 547.09C659.13 565.47 647.04 583.56 635.11 601.64C630.33 608.88 626.27 619.04 617.47 622C611.35 624.05 604.83 622.75 599.98 618.52C597.08 616 595.43 612.37 593.33 609.21C588.25 601.55 583.7 593.55 578.55 585.94C569.35 572.35 561.11 558.08 552.26 544.26C536.88 520.27 521.45 496.33 506.37 472.15C500.61 462.91 494.91 453.6 489.01 444.45C486 439.78 481.77 435.21 482.22 429.5C485.51 425.48 489.61 425.76 494.5 425.72C501.83 425.66 509.17 425.75 516.5 425.74C528.04 425.74 539.43 424.63 549.75 430.72C559.92 436.71 564.65 448.15 570.73 457.75C580.71 473.49 590.23 489.53 600.39 505.14C604.13 510.88 607.14 517.46 611.5 522.71C615.92 518.28 618.87 512 622.22 506.71C627.64 498.17 633.12 489.65 638.63 481.16C662.54 444.33 685.46 406.83 709.73 370.25C717.2 359 724.34 347.54 731.75 336.26C736.8 328.56 741.31 320.95 747.97 314.47C765.03 297.85 785.49 293.48 808.5 293.3C815.1 293.25 827.17 290.83 830.97 297.5Z"/>
-  </svg>`;
+  const LOGO_MARK_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" class="logo-mark" style="width:28px;height:auto;display:block;"><polygon points="10,10 52,10 102,60 60,102 48,90 78,60 45,27 27,27 27,52 18,60 10,52" fill="#111318"/><polygon points="10,68 18,60 27,68 27,93 45,93 60,108 52,110 10,110" fill="#111318"/><polygon points="68,10 110,10 110,52 102,60 93,52 93,27 75,27 42,60 60,78 48,90 18,60" fill="#4338CA"/><polygon points="93,68 102,60 110,68 110,110 68,110 60,102 72,90 75,93 93,93" fill="#10B981"/></svg>`;
 
   // What each REAL backend phase (see emitPhase() in cv-chat.mjs) looks
   // like on screen — a label plus its own dot choreography (the
@@ -848,7 +865,7 @@
     const composer = document.getElementById('composerInput');
     const sendBtn  = document.getElementById('sendBtn');
     const attachBtn = document.getElementById('attachBtn');
-    if (composer) { composer.disabled = false; composer.placeholder = 'Message CVcase…'; }
+    if (composer) { composer.disabled = false; composer.placeholder = 'Message Duka AI…'; }
     if (sendBtn) sendBtn.disabled = false;
     if (attachBtn) attachBtn.disabled = false;
     const banner = document.getElementById('unpaidCvBanner');
@@ -1230,7 +1247,7 @@
     btn.disabled = turnInFlight || preparing;
   }
 
-  // Set to true only when CVcase calls request_photo_upload (after the user
+  // Set to true only when Duka AI calls request_photo_upload (after the user
   // has approved the organized CV content). Until then, ANY image the user
   // attaches (a certificate photo, a transcript scan, etc.) must be treated
   // as a document, not a profile photo — opening the crop frame for those
@@ -1248,7 +1265,7 @@
 
     for (const picked of files) {
       if (picked.type.startsWith('image/') && awaitingPhotoUpload) {
-        // CVcase just asked for the photo — open the cropper sized to the
+        // Duka AI just asked for the photo — open the cropper sized to the
         // Minimal template's exact circle so what the user frames is a 1:1
         // match, no AI reinterpretation involved. Only one photo is needed,
         // so turn the flag back off once this happens.
@@ -1270,8 +1287,8 @@
         continue;
       }
 
-      // Either a non-image document, OR an image sent before CVcase asked
-      // for a photo — in both cases, send it as a document for CVcase to
+      // Either a non-image document, OR an image sent before Duka AI asked
+      // for a photo — in both cases, send it as a document for Duka AI to
       // read (certificates/transcripts are very often photos too).
       // Photos are shrunk first; the entry shows a spinner and Send stays
       // disabled until that (and the base64 read) finishes.
@@ -1920,7 +1937,7 @@
         showUnpaidCvBanner(data.error, data.unpaidCvId);
         return;
       } else if (status === 402) {
-        replyWrap = addBubble('assistant', "You don't have enough CT to continue. Please top up in the CVcase app (Account → Top Up CT), then tap retry on your message.");
+        replyWrap = addBubble('assistant', "You don't have enough CT to continue. Please top up in the Duka Sira app (Account → Top Up CT), then tap retry on your message.");
         try { cvMaybeAutoPromptTopup(); } catch (e) {}
       } else if (!ok || !data.success) {
         replyWrap = addBubble('assistant', 'Sorry, something went wrong: ' + (data.error || 'unknown error'));
@@ -2301,9 +2318,9 @@
   //
   // This never touches the CV content itself — only this static chrome.
   const CV_UI_STRINGS_EN = {
-    notice: "If you're on Telegram, your CV may not open here — don't worry, we've also sent it to your CVcase Bot chat. You can open it there, and come back here any time for changes.",
+    notice: "If you're on Telegram, your CV may not open here — don't worry, we've also sent it to your Duka Sira Bot chat. You can open it there, and come back here any time for changes.",
     dontShowAgain: "Don't show me this again",
-    openBot: 'Open CVcase Bot',
+    openBot: 'Open Duka Sira Bot',
     confirm: 'Confirm',
     continueBtn: 'Continue',
     // Must stay byte-for-byte identical to the two needsContinue `reply`
@@ -3297,7 +3314,7 @@
   }
 
   // User tapped a template card — this is the "user attached the template
-  // image" moment: show it like a file the user sent, then have CVcase
+  // image" moment: show it like a file the user sent, then have Duka AI
   // greet them by name, confirming the choice and readiness to start.
   function selectTemplate(templateId, templateName) {
     currentSession = createSession(templateId, templateName);
@@ -3773,7 +3790,7 @@
     const toast = document.createElement('div');
     toast.style.cssText = `display:flex;align-items:center;gap:10px;background:#fff;border:1px solid #e5e7eb;border-radius:14px;box-shadow:0 8px 24px rgba(0,0,0,0.14);padding:13px 14px;pointer-events:none;opacity:0;transform:translateY(-8px);transition:opacity 0.2s ease,transform 0.2s ease;width:100%;max-width:480px;word-break:break-word;`;
     toast.innerHTML = `
-      <span style="width:18px;height:18px;border:2.5px solid #e5e7eb;border-top-color:#0088CC;border-radius:50%;animation:spin 0.8s linear infinite;flex-shrink:0;"></span>
+      <span style="width:18px;height:18px;border:2.5px solid #e5e7eb;border-top-color:#111318;border-radius:50%;animation:spin 0.8s linear infinite;flex-shrink:0;"></span>
       <span style="flex:1;font-size:0.85rem;font-weight:600;color:#1f2937;line-height:1.3;">${message}</span>
     `;
     container.appendChild(toast);
@@ -4048,11 +4065,11 @@
     const tb2 = document.getElementById('lsTabPackBtn');
     if (tab === 'single') {
       single.classList.remove('hidden'); pack.classList.add('hidden');
-      tb1.style.background = '#0088CC'; tb1.style.borderColor = '#0088CC'; tb1.style.color = '#fff';
+      tb1.style.background = '#111318'; tb1.style.borderColor = '#111318'; tb1.style.color = '#fff';
       tb2.style.background = 'transparent'; tb2.style.borderColor = '#9ca3af'; tb2.style.color = '#9ca3af';
     } else {
       single.classList.add('hidden'); pack.classList.remove('hidden');
-      tb2.style.background = '#0088CC'; tb2.style.borderColor = '#0088CC'; tb2.style.color = '#fff';
+      tb2.style.background = '#111318'; tb2.style.borderColor = '#111318'; tb2.style.color = '#fff';
       tb1.style.background = 'transparent'; tb1.style.borderColor = '#9ca3af'; tb1.style.color = '#9ca3af';
       renderLsPackList();
     }
@@ -4063,15 +4080,15 @@
     const tabs = document.getElementById('lsPackTabs');
     tabs.innerHTML = Object.keys(TOPUP_TIER_INFO).map(t => {
       const on = t === _lsTier;
-      return `<button onclick="setLsTier('${t}')" style="flex:1;padding:7px 0;border-radius:999px;font-weight:700;font-size:0.75rem;cursor:pointer;border:1.5px solid ${on?'#0088CC':'#e5e7eb'};background:${on?'#0088CC':'transparent'};color:${on?'#fff':'#6b7280'};">${TOPUP_TIER_INFO[t].label}</button>`;
+      return `<button onclick="setLsTier('${t}')" style="flex:1;padding:7px 0;border-radius:999px;font-weight:700;font-size:0.75rem;cursor:pointer;border:1.5px solid ${on?'#111318':'#e5e7eb'};background:${on?'#111318':'transparent'};color:${on?'#fff':'#6b7280'};">${TOPUP_TIER_INFO[t].label}</button>`;
     }).join('');
     document.getElementById('lsPackList').innerHTML = TOPUP_PACKS.filter(p => p.tier === _lsTier).map(p => {
       const sel = p.id === _lsPackId;
-      return `<div onclick="selectLsPack('${p.id}')" style="cursor:pointer;border:2px solid ${sel?'#0088CC':'#e5e7eb'};border-radius:10px;padding:9px 12px;display:flex;align-items:center;justify-content:space-between;font-size:0.8rem;"><span style="font-weight:700;">${p.label}</span><span style="font-weight:800;color:#0088CC;">${p.price} ETB</span></div>`;
+      return `<div onclick="selectLsPack('${p.id}')" style="cursor:pointer;border:2px solid ${sel?'#111318':'#e5e7eb'};border-radius:10px;padding:9px 12px;display:flex;align-items:center;justify-content:space-between;font-size:0.8rem;"><span style="font-weight:700;">${p.label}</span><span style="font-weight:800;color:#111318;">${p.price} ETB</span></div>`;
     }).join('');
     const btn = document.getElementById('lsPackPayBtn');
     const pk = TOPUP_PACKS.find(p => p.id === _lsPackId);
-    if (pk) { btn.disabled = false; btn.style.background = '#0088CC'; btn.style.color = '#fff'; btn.style.opacity = '1'; btn.style.cursor = 'pointer'; btn.textContent = `Pay ${pk.price} ETB — get ${pk.label}`; }
+    if (pk) { btn.disabled = false; btn.style.background = '#111318'; btn.style.color = '#fff'; btn.style.opacity = '1'; btn.style.cursor = 'pointer'; btn.textContent = `Pay ${pk.price} ETB — get ${pk.label}`; }
     else { btn.disabled = true; btn.style.background = ''; btn.style.color = ''; btn.style.opacity = '0.6'; btn.style.cursor = 'not-allowed'; btn.textContent = 'Select a package'; }
   }
   function proceedLetterSingle() {

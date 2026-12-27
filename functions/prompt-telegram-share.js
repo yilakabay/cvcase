@@ -1,7 +1,7 @@
 // functions/prompt-telegram-share.js
 // POST body: { initData }
 //
-// Why this exists: tapping "Open CVcase Bot" from inside the app only opens
+// Why this exists: tapping "Open Duka Sira Bot" from inside the app only opens
 // the Telegram chat — it does NOT make the bot send anything. Telegram's
 // reply keyboard (the "Share my phone number" button, set up in
 // telegram-webhook.js) only becomes visible once the bot has actually SENT a
@@ -12,7 +12,7 @@
 //
 // This function proactively sends that same "share your phone number"
 // message + keyboard directly to the user's chat, server-side, the instant
-// they tap "Open CVcase Bot" — so the button is guaranteed to be there when
+// they tap "Open Duka Sira Bot" — so the button is guaranteed to be there when
 // the chat opens. `initData` is the signed Mini App payload (same
 // verification as telegram-auth.js), so we trust the tgUserId it yields.
 //

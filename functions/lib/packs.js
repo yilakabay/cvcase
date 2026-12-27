@@ -1,6 +1,6 @@
 // functions/lib/packs.js
 //
-// THE single place that defines CVcase Tokens (CT) top-up packs and the
+// THE single place that defines Duka Sira Tokens (CT) top-up packs and the
 // starter gift. Every backend file that needs a price, a token amount, or a
 // pack name reads it from here — so if you ever change a price or add a
 // pack, you change it in THIS file only (plus the matching display list in

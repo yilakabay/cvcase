@@ -2,7 +2,7 @@
 // POST body: { token, jobId }
 //
 // Admin-only. Posts an ENTIRE job posting (company + every position on it)
-// to the public "CVcase Jobs" Telegram channel — this is the MANUAL path
+// to the public "Duka Sira Jobs" Telegram channel — this is the MANUAL path
 // (the admin's own "📣 Post to Telegram" button in admin.html), fired
 // immediately on request. The automatic path — a job posted at a time the
 // admin scheduled in advance — is scheduled-telegram-posts.js, a cron

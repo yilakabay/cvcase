@@ -2,9 +2,9 @@
 // POST body: { userId, sessionToken, fileBase64, filename, caption? }
 //
 // Delivers a file (PDF) generated client-side straight into the user's
-// Telegram chat with the CVcase bot, via Telegram's sendDocument API.
+// Telegram chat with the Duka Sira bot, via Telegram's sendDocument API.
 //
-// Why this exists: when CVcase is opened as a Telegram Mini App, Telegram's
+// Why this exists: when Duka Sira is opened as a Telegram Mini App, Telegram's
 // in-app browser cannot save/download files to the device at all — there is
 // no filesystem access. The only way to get a generated PDF (merged jobs
 // PDF, application letter, or letter+CV merge) into the user's hands in that
@@ -164,7 +164,7 @@ exports.handler = async (event, context) => {
     if (!tgRecord || !tgRecord.chatId) {
       return {
         statusCode: 400,
-        body: JSON.stringify({ error: 'Your Telegram isn\'t linked yet. Please link your phone number with the CVcase bot first.' })
+        body: JSON.stringify({ error: 'Your Telegram isn\'t linked yet. Please link your phone number with the Duka Sira bot first.' })
       };
     }
 

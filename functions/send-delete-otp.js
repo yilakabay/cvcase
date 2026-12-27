@@ -114,7 +114,7 @@ exports.handler = async (event, context) => {
     if (!chatId) {
       return {
         statusCode: 400,
-        body: JSON.stringify({ error: 'No Telegram account linked. Please open the CVcase bot at least once, then try again.' })
+        body: JSON.stringify({ error: 'No Telegram account linked. Please open the Duka Sira bot at least once, then try again.' })
       };
     }
 
@@ -131,7 +131,7 @@ exports.handler = async (event, context) => {
       `https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`,
       {
         chat_id: chatId,
-        text: `⚠️ *CVcase Account Deletion Request*\n\nYour confirmation code is:\n\n\`${otp}\`\n\nThis code expires in *10 minutes*.\n\n*If you did not request this, ignore this message — your account is safe.*`,
+        text: `⚠️ *Duka Sira Account Deletion Request*\n\nYour confirmation code is:\n\n\`${otp}\`\n\nThis code expires in *10 minutes*.\n\n*If you did not request this, ignore this message — your account is safe.*`,
         parse_mode: 'Markdown'
       }
     );

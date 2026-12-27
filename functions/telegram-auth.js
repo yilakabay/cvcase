@@ -12,7 +12,7 @@
 // status:'onboard' up to that point), so without this flag the app would
 // call telegram-auth again after onboarding, still find nothing, and bounce
 // the user right back to onboarding in a loop. Passing createIfMissing:true
-// on that final "Go to CVcase" tap creates the account right then — the
+// on that final "Go to Duka Sira" tap creates the account right then — the
 // verified Telegram identity itself is the proof of who they are, exactly
 // like verify-otp.js creates a web account once its OTP is verified.
 //

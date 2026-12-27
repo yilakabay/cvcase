@@ -4,7 +4,7 @@
 //   https://api.telegram.org/bot<TOKEN>/setWebhook?url=https://<your-site>/.netlify/functions/telegram-webhook
 //
 // Anti-fraud: each Telegram user ID (tgUserId) can only ever be linked to ONE
-// CVcase account. A person with 10 phone numbers still only has one Telegram
+// Duka Sira account. A person with 10 phone numbers still only has one Telegram
 // identity, so they can only register once.
 //
 // ── Identity model (no passwords) ────────────────────────────────────────
@@ -26,7 +26,7 @@
 //     MENU BUTTON (the button next to the input bar, set via the separate
 //     setChatMenuButton API — not a reply keyboard at all) becomes
 //     "🚀 Open App", opening the Mini App directly. On top of that, every
-//     message the bot sends also carries its OWN inline "Open CVcase App"
+//     message the bot sends also carries its OWN inline "Open Duka Sira App"
 //     button attached directly to that message bubble. So once linked, the
 //     user sees an Open App button in BOTH places: on every chat bubble, and
 //     next to the input bar.
@@ -118,7 +118,7 @@ const shareOnlyKeyboard = {
 // request, the share button must stay visible forever, even after the
 // account is fully linked — so every message's reply_markup is always
 // `shareOnlyKeyboard` now (see sendMessage's own default), never swapped
-// out for anything else, and "Open CVcase App" lives ONLY on the chat menu
+// out for anything else, and "Open Duka Sira App" lives ONLY on the chat menu
 // button (set once below, next to the input bar) which is a separate
 // Telegram feature entirely and was already proven not to fight with the
 // reply keyboard.
@@ -170,11 +170,11 @@ exports.handler = async (event, context) => {
 
     // ── /start ────────────────────────────────────────────────────────────────
     if (text === '/start' || text.startsWith('/start ')) {
-      // Check if this Telegram account already has a CVcase account (found by
+      // Check if this Telegram account already has a Duka Sira account (found by
       // tgUserId directly now — no password/phone-account round trip needed).
       const existingUser = await usersCol.findOne({ tgUserId });
       if (existingUser) {
-        // Having a CVcase account does NOT mean this chat has ever shared its
+        // Having a Duka Sira account does NOT mean this chat has ever shared its
         // real phone number with the bot — an account can be created straight
         // from the Mini App (onboarding.html) without ever going through the
         // request_contact flow here, in which case `telegram_chats` has no
@@ -191,20 +191,20 @@ exports.handler = async (event, context) => {
         const linkRecord = await tgCol.findOne({ tgUserId });
         if (linkRecord && linkRecord.chatId && linkRecord.phoneNumber === existingUser.phoneNumber) {
           await sendAppMessage(botToken, chatId, tgUserId, tgCol,
-            `✅ You already have a CVcase account linked to this Telegram.\n\nTap *Open CVcase App* below to get started — you're logged in automatically, no password needed.`
+            `✅ You already have a Duka Sira account linked to this Telegram.\n\nTap *Open Duka Sira App* below to get started — you're logged in automatically, no password needed.`
           );
           return { statusCode: 200, body: 'OK' };
         }
 
         await sendMessage(botToken, chatId,
-          `👋 *Welcome back!*\n\nYou already have a CVcase account, but we still need your phone number here so files (your downloaded CV and letters) can be delivered to this chat.\n\nTap the button below to share it — takes one tap.`,
+          `👋 *Welcome back!*\n\nYou already have a Duka Sira account, but we still need your phone number here so files (your downloaded CV and letters) can be delivered to this chat.\n\nTap the button below to share it — takes one tap.`,
           shareOnlyKeyboard
         );
         return { statusCode: 200, body: 'OK' };
       }
 
       await sendMessage(botToken, chatId,
-        `👋 *Welcome to CVcase!*\n\nTap the button below to share your phone number. We'll use it to keep your account in sync with the web app — no password ever needed here.`,
+        `👋 *Welcome to Duka Sira!*\n\nTap the button below to share your phone number. We'll use it to keep your account in sync with the web app — no password ever needed here.`,
         shareOnlyKeyboard
       );
       return { statusCode: 200, body: 'OK' };
@@ -237,11 +237,11 @@ exports.handler = async (event, context) => {
       // real one here — that check refused the share every time, which is
       // why the button looked like it "did nothing" even once it appeared.
       // The migration block below already guards the real fraud case (the
-      // new phone number belonging to a DIFFERENT CVcase account) via
+      // new phone number belonging to a DIFFERENT Duka Sira account) via
       // phoneUsedByOther, so this account-ownership case needs no separate
       // check of its own.
 
-      // ── Does THIS Telegram account already have a CVcase account under a
+      // ── Does THIS Telegram account already have a Duka Sira account under a
       // placeholder phone number (created straight from the Mini App via
       // onboarding.html, which stamps `tg_<tgUserId>` as the phoneNumber
       // when the user has never shared real contact with the bot)? If so,
@@ -255,7 +255,7 @@ exports.handler = async (event, context) => {
         const phoneUsedByOther = await usersCol.findOne({ phoneNumber, tgUserId: { $ne: tgUserId } });
         if (phoneUsedByOther) {
           await sendMessage(botToken, chatId,
-            `⛔ This phone number is already used by a different CVcase account. If this is your number, please contact support.`,
+            `⛔ This phone number is already used by a different Duka Sira account. If this is your number, please contact support.`,
             shareOnlyKeyboard
           );
           return { statusCode: 200, body: 'OK' };
@@ -293,12 +293,12 @@ exports.handler = async (event, context) => {
         }
 
         await sendAppMessage(botToken, chatId, tgUserId, tgCol,
-          `✅ *Phone number linked!*\n\nYour CVcase account is now fully set up — files can be delivered right here in this chat.\n\nTap *Open CVcase App* below to continue.`
+          `✅ *Phone number linked!*\n\nYour Duka Sira account is now fully set up — files can be delivered right here in this chat.\n\nTap *Open Duka Sira App* below to continue.`
         );
         return { statusCode: 200, body: 'OK' };
       }
 
-      // ── CHECK: Does this phone already have a CVcase account? ────────────
+      // ── CHECK: Does this phone already have a Duka Sira account? ────────────
       // If yes, this is an EXISTING USER linking Telegram from the web (they
       // still verify web logins by OTP even though there's no password).
       const existingUser = await usersCol.findOne({ phoneNumber });
@@ -329,13 +329,13 @@ exports.handler = async (event, context) => {
         const pendingOtp = await otpCol.findOne({ phoneNumber, verified: false });
         if (pendingOtp && new Date() < new Date(pendingOtp.expiresAt)) {
           await sendAppMessage(botToken, chatId, tgUserId, tgCol,
-            `🔐 *Your CVcase verification code is:*\n\n\`${pendingOtp.otp}\`\n\nThis code expires in *10 minutes*. Do not share it with anyone.`
+            `🔐 *Your Duka Sira verification code is:*\n\n\`${pendingOtp.otp}\`\n\nThis code expires in *10 minutes*. Do not share it with anyone.`
           );
           return { statusCode: 200, body: 'OK' };
         }
 
         await sendAppMessage(botToken, chatId, tgUserId, tgCol,
-          `✅ *Telegram linked!*\n\nYour number \`${phoneNumber}\` is now connected to this Telegram account.\n\nTap *Open CVcase App* below to get started.`
+          `✅ *Telegram linked!*\n\nYour number \`${phoneNumber}\` is now connected to this Telegram account.\n\nTap *Open Duka Sira App* below to get started.`
         );
         return { statusCode: 200, body: 'OK' };
       }
@@ -370,13 +370,13 @@ exports.handler = async (event, context) => {
       if (pending && new Date() < new Date(pending.expiresAt)) {
         // A web login OTP for this phone was already waiting — deliver it.
         await sendAppMessage(botToken, chatId, tgUserId, tgCol,
-          `🔐 *Your CVcase verification code is:*\n\n\`${pending.otp}\`\n\nThis code expires in *10 minutes*. Do not share it with anyone.`
+          `🔐 *Your Duka Sira verification code is:*\n\n\`${pending.otp}\`\n\nThis code expires in *10 minutes*. Do not share it with anyone.`
         );
       } else {
         // Ordinary case: brand-new Telegram user with no pending web login.
         // Point them at the app itself to finish setting up their account.
         await sendAppMessage(botToken, chatId, tgUserId, tgCol,
-          `✅ *Phone number linked!*\n\nTap *Open CVcase App* below to finish setting up your account — it only takes a minute, and you're already signed in.`
+          `✅ *Phone number linked!*\n\nTap *Open Duka Sira App* below to finish setting up your account — it only takes a minute, and you're already signed in.`
         );
       }
 
@@ -387,7 +387,7 @@ exports.handler = async (event, context) => {
     const existingUserForOther = await usersCol.findOne({ tgUserId });
     const linkRecordForOther = existingUserForOther ? await tgCol.findOne({ tgUserId }) : null;
     if (existingUserForOther && linkRecordForOther && linkRecordForOther.chatId && linkRecordForOther.phoneNumber === existingUserForOther.phoneNumber) {
-      await sendAppMessage(botToken, chatId, tgUserId, tgCol, `Tap *Open CVcase App* below to use the app.`);
+      await sendAppMessage(botToken, chatId, tgUserId, tgCol, `Tap *Open Duka Sira App* below to use the app.`);
     } else if (existingUserForOther) {
       // Account exists but this chat has never shared a real phone number —
       // same reasoning as the /start handler above.
@@ -399,7 +399,7 @@ exports.handler = async (event, context) => {
       const existingForOther = await tgCol.findOne({ tgUserId });
       const isLinked = !!(existingForOther && existingForOther.phoneNumber);
       if (isLinked) {
-        await sendAppMessage(botToken, chatId, tgUserId, tgCol, `Tap *Open CVcase App* below to finish setting up your account.`);
+        await sendAppMessage(botToken, chatId, tgUserId, tgCol, `Tap *Open Duka Sira App* below to finish setting up your account.`);
       } else {
         await sendMessage(botToken, chatId,
           `Tap the button below to share your phone number and get started.`,
