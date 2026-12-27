@@ -701,6 +701,13 @@
            needed everywhere the logo is inlined), and only in dark mode. */
         html.dark svg polygon[fill="#111318"] { fill: #F8FAFC !important; }
 
+        /* TEMPORARY DIAGNOSTIC — remove together with the debug badge script
+           near </body>. Maximally-specific (ID selector) !important rule, as
+           the very last rule in this sheet. If this fails to apply too, the
+           problem isn't cascade/specificity — it's something preventing this
+           whole stylesheet's dark-mode rules from reaching this element. */
+        html.dark #fj-alljobs-btn { color: #ff00ff !important; }
+
         /* ══════════════════════════════════════════════════════════════════
     </style>
     <!-- Telegram Mini App SDK — provides window.Telegram.WebApp for detecting
@@ -11576,7 +11583,23 @@ function proceedToUpgradePayment() {
         var htmlClass = document.documentElement.className || '(none)';
         var btnColor = btn ? getComputedStyle(btn).color : 'fj-alljobs-btn not found';
         var btnClass = btn ? btn.className : '';
-        badge.textContent = 'html.class="' + htmlClass + '" | AllJobs color=' + btnColor + ' | AllJobs class="' + btnClass + '"';
+        var idTestColor = btn ? getComputedStyle(btn).getPropertyValue('color') : '';
+        var sheetCount = document.styleSheets.length;
+        var ourSheetFound = false, ourSheetIndex = -1, ourSheetRuleCount = -1;
+        for (var i = 0; i < document.styleSheets.length; i++) {
+            try {
+                var rules = document.styleSheets[i].cssRules;
+                for (var j = 0; j < rules.length; j++) {
+                    if (rules[j].cssText && rules[j].cssText.indexOf('fj-alljobs-btn') !== -1) {
+                        ourSheetFound = true; ourSheetIndex = i; ourSheetRuleCount = rules.length;
+                    }
+                }
+            } catch (e) { /* cross-origin sheet, skip */ }
+        }
+        badge.textContent = 'html.class="' + htmlClass + '" | AllJobs color=' + btnColor +
+            ' | idTestColor(should be magenta if ID rule wins)=' + idTestColor +
+            ' | ourRuleFoundInSheet#' + ourSheetIndex + ' (of ' + sheetCount + ' sheets, ' + ourSheetRuleCount + ' rules)=' + ourSheetFound +
+            ' | AllJobs class="' + btnClass + '"';
         document.body.appendChild(badge);
     }
     if (document.readyState === 'complete' || document.readyState === 'interactive') {
