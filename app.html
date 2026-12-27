@@ -11561,6 +11561,30 @@ function proceedToUpgradePayment() {
     closeUpgradeModal();
     openPaymentPopup(id);
 }
+
+// TEMPORARY DIAGNOSTIC — remove once the dark-mode "All Jobs" tab contrast
+// bug is confirmed fixed. Shows, in plain text on screen (no devtools
+// needed), exactly what the browser itself resolves: whether <html> really
+// has the "dark" class, and what color the All Jobs pill's text actually
+// computes to right now. This settles whether the fix isn't reaching the
+// page vs. isn't being applied once it's there.
+(function () {
+    function showDebugBadge() {
+        var btn = document.getElementById('fj-alljobs-btn');
+        var badge = document.createElement('div');
+        badge.style.cssText = 'position:fixed;top:2px;left:2px;z-index:999999;background:#ff0;color:#000;font:10px monospace;padding:4px 6px;max-width:96vw;word-break:break-all;border:1px solid #000;';
+        var htmlClass = document.documentElement.className || '(none)';
+        var btnColor = btn ? getComputedStyle(btn).color : 'fj-alljobs-btn not found';
+        var btnClass = btn ? btn.className : '';
+        badge.textContent = 'html.class="' + htmlClass + '" | AllJobs color=' + btnColor + ' | AllJobs class="' + btnClass + '"';
+        document.body.appendChild(badge);
+    }
+    if (document.readyState === 'complete' || document.readyState === 'interactive') {
+        setTimeout(showDebugBadge, 500);
+    } else {
+        document.addEventListener('DOMContentLoaded', function () { setTimeout(showDebugBadge, 500); });
+    }
+})();
 </script>
 
 </body>
