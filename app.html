@@ -120,9 +120,6 @@
         .shadow-sm, .shadow { box-shadow: var(--shadow-1) !important; }
         .shadow-md, .shadow-lg { box-shadow: var(--shadow-2) !important; }
         .shadow-2xl { box-shadow: var(--shadow-3) !important; }
-        html.dark .shadow-sm, html.dark .shadow { box-shadow: 0 1px 2px rgba(0,0,0,0.35), 0 1px 3px rgba(0,0,0,0.3) !important; }
-        html.dark .shadow-md, html.dark .shadow-lg { box-shadow: 0 4px 14px rgba(0,0,0,0.45) !important; }
-        html.dark .shadow-2xl { box-shadow: 0 16px 40px rgba(0,0,0,0.6), 0 4px 10px rgba(0,0,0,0.35) !important; }
 
         /* Unify card/surface radii (two sizes instead of a mix of ad-hoc
            values) and soften default borders slightly for more contrast
@@ -131,7 +128,6 @@
         .rounded-2xl { border-radius: 18px !important; }
         .border-gray-100 { border-color: #eef1f5 !important; }
         .border-gray-200 { border-color: #e3e8ee !important; }
-        html.dark .border-gray-700 { border-color: #33343a !important; }
 
         /* Primary buttons (brand blue): subtle gradient instead of a flat
            fill, plus proper hover/active/disabled/focus-visible states —
@@ -251,11 +247,6 @@
             padding-bottom: env(safe-area-inset-bottom, 0px);
         }
         #mobileBottomNav > button { flex: 1 1 0%; }
-        html.dark #mobileBottomNav {
-            background: linear-gradient(170deg, var(--brand-500) 0%, var(--brand-600) 55%, var(--brand-700) 100%);
-            border-top: none;
-            box-shadow: 0 -2px 10px rgba(0,0,0,0.35);
-        }
         .mobile-bnav-btn { color: rgba(255,255,255,0.68) !important; position: relative; transition: color .15s ease; }
         .mobile-bnav-btn.active { color: #fff !important; }
         /* Active tab's own icon is hidden — the floating .nav-ball (below)
@@ -302,7 +293,6 @@
         /* Sweep animation removed per request — button keeps its static
            gradient/shine look (background + box-shadow above) without the
            moving light streak. */
-        html.dark .shiny-cv-btn { box-shadow: 0 2px 12px rgba(0,136,204,0.6), inset 0 1px 0 rgba(255,255,255,0.25); }
 
         /* Notification thread header (chevron + sender name) — sticks just
            BELOW the fixed #topIconBar (which is on top, z-index 9985) rather
@@ -314,7 +304,6 @@
             z-index: 5;
             background: #f8fafc;
         }
-        html.dark .notif-thread-sticky-header { background: #1e1e21; }
 
         @media (max-width: 767px) {
             #mobileCard { margin: 0 !important; }
@@ -573,68 +562,9 @@
         [class~="text-red-400"], [class~="text-red-500"],
         [class~="text-red-600"], [class~="text-red-700"] { color: #b3261e !important; }
 
-        /* ══════════════════════════════════════════════════════════════════
-           DARK MODE — overrides for the hand-written CSS above (custom
-           classes that use hardcoded hex colors, not Tailwind utility
-           classes, so they can't take a `dark:` variant in the markup).
-           Everything else in the app uses Tailwind classes and gets its
-           dark styling from `dark:` variants directly on the elements.
-           ══════════════════════════════════════════════════════════════════ */
-        html.dark { color-scheme: dark; }
-        html.dark body { background: #1e1e21; }
-        html.dark #accountFullPage, html.dark #notificationFullPage { background: #1e1e21; }
-        html.dark .account-page-header { background: #2a2a2e; border-bottom-color: #3a3a3f; }
-        html.dark #topIconBar { background: #2a2a2e; border-bottom-color: #3a3a3f; }
-        html.dark .right-section-title { color: #9a9aa2; }
-        html.dark .sync-hint-box { background: #2a2210; border-color: #6b4e10; color: #f0c96b; }
-        html.dark .sync-hint-box strong { color: #ffdd8a; }
-        html.dark .workspace-idle { color: #9a9aa2; }
-
-        /* Error/"not fit" text in dark mode: the muted rust used in light
-           mode (#b3261e) is too dark to read well on the charcoal
-           background, so use a lighter version of the same muted rust tone
-           here instead of falling back to bright red. */
-        html.dark [class~="text-red-400"], html.dark [class~="text-red-500"],
-        html.dark [class~="text-red-600"], html.dark [class~="text-red-700"] { color: #e08578 !important; }
-
-        /* Brand visibility in dark mode: the "Duka Sira" wordmark text is
-           near-black (#1f2124) by design for light backgrounds, so it'd
-           disappear on a dark (charcoal) background — force it to white in
-           dark mode. The logo icon itself (both the "C" and "V" shapes) is
-           always brand blue (#111318) regardless of theme, since it has
-           enough contrast against both light and dark backgrounds. */
-        html.dark .brand-cv-text { color: #ffffff !important; }
-
-        /* Salary and "Due <date>" pills on job cards: in light mode these
-           use bg-emerald-50/bg-amber-50, which are barely-tinted near-white
-           colors — fine against a white card, but on a dark charcoal card
-           they read as plain white pills instead of soft green/amber.
-           Use a low-opacity tint of the same green/amber plus a lighter
-           text shade so they keep the same soft, colored look dark mode
-           needs, instead of pinning to the literal (invisible) light hex. */
-        html.dark [class~="bg-emerald-50"] { background-color: rgba(16,185,129,0.16) !important; }
-        html.dark [class~="text-emerald-700"] { color: #6ee7b7 !important; }
-        html.dark [class~="bg-amber-50"] { background-color: rgba(245,158,11,0.16) !important; }
-        html.dark [class~="text-amber-700"] { color: #fcd34d !important; }
-
-        /* Loading spinners (letter generation, profile check, smart finder,
-           etc.): each uses border-t-indigo-500 for the "gap" that makes the
-           spin animation visible, plus dark:border-gray-700 to darken the
-           other 3 sides. But dark:border-gray-700 sets ALL FOUR border
-           sides (Tailwind's border-color shorthand), so in dark mode it was
-           silently overwriting the indigo top border too — the ring turned
-           a single flat gray-on-gray colour, so the (still-running) spin
-           animation had nothing to show. Re-assert the top border colour so
-           the rotation is visible again. */
-        html.dark .border-t-indigo-500 { border-top-color: #4338CA !important; }
-
         /* Date/time filter pills (All time / Today / This Week / This Month):
-           active state is NOT the brand blue — black when active in light
-           mode, white when active in dark mode. These selectors are more
-           specific than the generic bg-indigo-500 utility, so they win
-           regardless of source order. */
+           active state is black-bg/white-text (not the brand blue). */
         .jf-filter-btn.bg-indigo-500 { background-color: #000000 !important; color: #ffffff !important; }
-        html.dark .jf-filter-btn.bg-indigo-500 { background-color: #ffffff !important; color: #111827 !important; }
 
         /* Find Job sub-tab capsule: forced fully-round (stadium/pill) shape,
            independent of the rounded-full utility class, so there's no
@@ -643,110 +573,11 @@
            true pill/oval shape rather than just softly-rounded corners. */
         .fj-subtab-track { border-radius: 999px !important; }
         .fj-subtab-pill   { border-radius: 999px !important; }
-
-        /* ══════════════════════════════════════════════════════════════════
-           DARK MODE FIX — the `indigo` Tailwind scale was repointed to Warm
-           Obsidian Charcoal (#111318, near-black) for the rebrand, so every
-           existing bg-indigo-500 "solid button fill" instance still reads
-           fine (white text on a dark fill, in both themes — see the gradient
-           override above). But a lot of OTHER elements use text-indigo-*/
-           border-indigo-*/ring-indigo-* as a plain accent color rather than
-           a solid fill — the Apply button outline, active tab text, the
-           company name on a job card, the active letter-template ring, the
-           "Application Letter" page title, a notification back-arrow, retry
-           links, etc. Those never got a `dark:` variant because indigo used
-           to be a vivid blue that read fine on a dark background too — now
-           that it's near-black, all of them disappear against the dark-mode
-           charcoal background/cards. Flip them to a light, legible shade in
-           dark mode instead (text → the off-white used elsewhere in dark
-           mode for headings; soft indigo-50/100 chips → a translucent violet
-           tint instead of literally-white, matching the existing emerald/
-           amber-50 dark-mode pattern above). This is additive and loads
-           after everything else, so it also safely overrides any one-off
-           `dark:text-indigo-200`-style fix already present on a few elements. */
-        html.dark [class~="text-indigo-400"], html.dark [class~="text-indigo-500"],
-        html.dark [class~="text-indigo-600"], html.dark [class~="text-indigo-700"] { color: #F8FAFC !important; }
-        html.dark [class~="hover:text-indigo-500"]:hover, html.dark [class~="hover:text-indigo-600"]:hover,
-        html.dark [class~="hover:text-indigo-700"]:hover { color: #F8FAFC !important; }
-        html.dark [class~="border-indigo-200"], html.dark [class~="border-indigo-300"],
-        html.dark [class~="border-indigo-400"], html.dark [class~="border-indigo-500"],
-        html.dark [class~="border-indigo-600"] { border-color: #726AD7 !important; }
-        /* border-indigo-400 + border-t-transparent "gap" spinners: the rule
-           above sets all 4 sides via the border-color shorthand, which would
-           re-solidify the deliberately-transparent top edge — pin it back
-           after. */
-        html.dark [class~="border-indigo-400"][class~="border-t-transparent"] { border-top-color: transparent !important; }
-        html.dark [class~="ring-indigo-300"], html.dark [class~="ring-indigo-400"],
-        html.dark [class~="ring-indigo-500"] { --tw-ring-color: #F8FAFC !important; }
-        html.dark [class~="bg-indigo-50"], html.dark [class~="bg-indigo-100"] { background-color: rgba(114,106,215,0.18) !important; }
-        html.dark [class~="hover:bg-indigo-50"]:hover, html.dark [class~="hover:bg-indigo-100"]:hover { background-color: rgba(114,106,215,0.26) !important; }
-
-        /* Desktop tab bar (App Letter / PDF Merger / Find Job / CV): active
-           label + underline use the same hardcoded Obsidian hex directly
-           (not a Tailwind class, so the rule above can't catch it). */
-        html.dark .desktop-tab-btn.active, html.dark .desktop-tab-btn:not(.active):hover { color: #F8FAFC !important; }
-        html.dark .desktop-tab-btn.active::after { background: #F8FAFC !important; }
-
-        /* Letter-generation progress spinner: the ring's "gap" color is set
-           inline (style="...border-top-color:#111318..."), which is now
-           near-invisible against the same charcoal the dark-mode card sits
-           on. !important here beats the inline (non-!important) style. */
-        html.dark #dc-currentStepDot { border-color: #3a3a3f !important; border-top-color: #F8FAFC !important; }
-        html.dark .loading-overlay-spinner { border-color: #3a3a3f !important; border-top-color: #726AD7 !important; }
-
-        /* Brand logo: the icon's two "ink" polygons are always #111318 so
-           they read clearly on a white/light background, but that's the
-           same near-black as the dark-mode background — invisible there.
-           Targets the SVG's fill *attribute* directly (no markup change
-           needed everywhere the logo is inlined), and only in dark mode. */
-        html.dark svg polygon[fill="#111318"] { fill: #F8FAFC !important; }
-
-        /* TEMPORARY DIAGNOSTIC — remove together with the debug badge script
-           near </body>. Maximally-specific (ID selector) !important rule, as
-           the very last rule in this sheet. If this fails to apply too, the
-           problem isn't cascade/specificity — it's something preventing this
-           whole stylesheet's dark-mode rules from reaching this element. */
-        html.dark #fj-alljobs-btn { color: #ff00ff !important; }
-
-        /* ══════════════════════════════════════════════════════════════════
     </style>
     <!-- Telegram Mini App SDK — provides window.Telegram.WebApp for detecting
          whether this page is actually running inside Telegram (vs. a normal
          browser), since Telegram's in-app browser can't save/download files. -->
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
-    <script>
-        // ── Theme detection: Telegram dark/light mode, or device dark/light mode ──
-        // Inside Telegram → follow Telegram.WebApp.colorScheme (updates live via
-        // the 'themeChanged' event if the user flips their Telegram theme).
-        // In a normal browser (not opened through Telegram) → follow the OS/
-        // browser's prefers-color-scheme (updates live if the user flips their
-        // system theme while the tab is open).
-        (function () {
-            function applyTheme(isDark) {
-                document.documentElement.classList.toggle('dark', !!isDark);
-            }
-
-            var tg = window.Telegram && window.Telegram.WebApp;
-            // initData is only populated when the page is actually opened via
-            // Telegram (vs. just having the SDK script present in a browser tab),
-            // so this is a reliable way to tell the two cases apart.
-            var inTelegram = !!(tg && tg.initData);
-
-            if (inTelegram) {
-                applyTheme(tg.colorScheme === 'dark');
-                tg.onEvent('themeChanged', function () {
-                    applyTheme(tg.colorScheme === 'dark');
-                });
-            } else {
-                var mq = window.matchMedia('(prefers-color-scheme: dark)');
-                applyTheme(mq.matches);
-                // addEventListener is the modern API; addListener is a fallback
-                // for older browser engines that may still be in use.
-                if (mq.addEventListener) mq.addEventListener('change', function (e) { applyTheme(e.matches); });
-                else if (mq.addListener) mq.addListener(function (e) { applyTheme(e.matches); });
-            }
-        })();
-    </script>
     <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js" defer></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" defer></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
@@ -8920,13 +8751,6 @@
         .toolbar-btn { display:inline-flex; align-items:center; justify-content:center; width:28px; height:28px; border-radius:6px; border:none; background:transparent; cursor:pointer; color:#374151; transition:background 0.15s, color 0.15s; flex-shrink:0; }
         .toolbar-btn:hover  { background:#E8E7F9; color:#0C0D11; }
         .toolbar-btn.active { background:#111318; color:#fff; }
-        /* Dark mode: the toolbar icons use stroke="currentColor", so they
-           inherit this color property — without this override they render
-           in the same dark gray as light mode, which is nearly invisible
-           against the dark toolbar background. White/light-gray makes them
-           clearly visible again. */
-        html.dark .toolbar-btn { color: #e5e7eb; }
-        html.dark .toolbar-btn:hover { background: #374151; color: #ffffff; }
         #editLetterDiv a { color:#0C0D11; text-decoration:underline; }
         #editLetterDiv:focus { outline:none; }
         .custom-dropdown { position:relative; display:inline-block; }
@@ -8938,11 +8762,6 @@
             user-select:none; height:28px;
         }
         .custom-dropdown-btn:hover { border-color:#a5b4fc; background:#f5f3ff; }
-        /* Same visibility issue as .toolbar-btn: a white button with dark
-           gray text/border, otherwise invisible-ish against the dark
-           toolbar background. */
-        html.dark .custom-dropdown-btn { background:#1f2937; border-color:#4b5563; color:#e5e7eb; }
-        html.dark .custom-dropdown-btn:hover { background:#374151; border-color:#6b7280; }
         .custom-dropdown-menu {
             position:absolute; top:calc(100% + 4px); left:0;
             background:#fff; border:1px solid #e5e7eb; border-radius:10px;
@@ -8952,7 +8771,6 @@
         }
         .custom-dropdown-menu.right-align { left:auto; right:0; }
         .custom-dropdown-menu.hidden { display:none; }
-        html.dark .custom-dropdown-menu { background:#1f2937; border-color:#4b5563; }
         .custom-dropdown-item {
             display:flex; align-items:center; padding:7px 14px;
             font-size:12px; color:#374151; cursor:pointer; transition:background 0.1s;
@@ -8960,9 +8778,6 @@
         }
         .custom-dropdown-item:hover { background:#f0f0ff; color:#0C0D11; }
         .custom-dropdown-item.active-item { background:#ede9fe; color:#111318; font-weight:600; }
-        html.dark .custom-dropdown-item { color:#e5e7eb; }
-        html.dark .custom-dropdown-item:hover { background:#374151; color:#ffffff; }
-        html.dark .custom-dropdown-item.active-item { background:#4b5563; color:#fdba74; }
         .editor-wrapper { position:relative; flex:1; overflow:hidden; display:flex; flex-direction:column; }
         #editorCopyBtn {
             position:absolute; top:10px; right:10px;
@@ -11569,45 +11384,6 @@ function proceedToUpgradePayment() {
     openPaymentPopup(id);
 }
 
-// TEMPORARY DIAGNOSTIC — remove once the dark-mode "All Jobs" tab contrast
-// bug is confirmed fixed. Shows, in plain text on screen (no devtools
-// needed), exactly what the browser itself resolves: whether <html> really
-// has the "dark" class, and what color the All Jobs pill's text actually
-// computes to right now. This settles whether the fix isn't reaching the
-// page vs. isn't being applied once it's there.
-(function () {
-    function showDebugBadge() {
-        var btn = document.getElementById('fj-alljobs-btn');
-        var badge = document.createElement('div');
-        badge.style.cssText = 'position:fixed;top:2px;left:2px;z-index:999999;background:#ff0;color:#000;font:10px monospace;padding:4px 6px;max-width:96vw;word-break:break-all;border:1px solid #000;';
-        var htmlClass = document.documentElement.className || '(none)';
-        var btnColor = btn ? getComputedStyle(btn).color : 'fj-alljobs-btn not found';
-        var btnClass = btn ? btn.className : '';
-        var idTestColor = btn ? getComputedStyle(btn).getPropertyValue('color') : '';
-        var sheetCount = document.styleSheets.length;
-        var ourSheetFound = false, ourSheetIndex = -1, ourSheetRuleCount = -1;
-        for (var i = 0; i < document.styleSheets.length; i++) {
-            try {
-                var rules = document.styleSheets[i].cssRules;
-                for (var j = 0; j < rules.length; j++) {
-                    if (rules[j].cssText && rules[j].cssText.indexOf('fj-alljobs-btn') !== -1) {
-                        ourSheetFound = true; ourSheetIndex = i; ourSheetRuleCount = rules.length;
-                    }
-                }
-            } catch (e) { /* cross-origin sheet, skip */ }
-        }
-        badge.textContent = 'html.class="' + htmlClass + '" | AllJobs color=' + btnColor +
-            ' | idTestColor(should be magenta if ID rule wins)=' + idTestColor +
-            ' | ourRuleFoundInSheet#' + ourSheetIndex + ' (of ' + sheetCount + ' sheets, ' + ourSheetRuleCount + ' rules)=' + ourSheetFound +
-            ' | AllJobs class="' + btnClass + '"';
-        document.body.appendChild(badge);
-    }
-    if (document.readyState === 'complete' || document.readyState === 'interactive') {
-        setTimeout(showDebugBadge, 500);
-    } else {
-        document.addEventListener('DOMContentLoaded', function () { setTimeout(showDebugBadge, 500); });
-    }
-})();
 </script>
 
 </body>
