@@ -2804,7 +2804,7 @@
                 const icon = cached.fit ? '✅ Fit' : '❌ Not fit';
                 return `<span id="fitBtn-${jobId}-${posIdx}" class="${badgeClass} text-xs font-bold px-3 py-1.5 rounded-full flex-shrink-0">${icon}</span>`;
             }
-            return `<button id="fitBtn-${jobId}-${posIdx}" onclick="checkJobFit('${jobId}', ${posIdx})" class="bg-white border border-violet-200 text-violet-600 text-xs font-semibold px-3 py-1.5 rounded-full hover:bg-violet-50 transition-colors flex-shrink-0 dark:bg-gray-900">Fit/Not fit</button>`;
+            return `<button id="fitBtn-${jobId}-${posIdx}" onclick="checkJobFit('${jobId}', ${posIdx})" class="bg-white border-2 text-xs font-semibold px-3 py-1.5 rounded-full hover:bg-gray-50 transition-colors flex-shrink-0 dark:bg-gray-900" style="color:#111318;border-color:#111318;">Fit/Not fit</button>`;
         }
 
         // Short reason line shown under the card once a result exists (empty otherwise)
