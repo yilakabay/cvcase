@@ -3348,13 +3348,20 @@
   // schema from whatever the user describes, so handing it one well-labeled
   // message up front does the same job as asking it piece by piece, just in
   // a single turn instead of many.
+  // Shown at the top of EVERY step (not just the first), so a user who skips
+  // past the contact step without reading closely still sees it before
+  // education/experience/etc.
+  const CV_INTAKE_AMHARIC_NOTES = [
+    'በአማርኛ መግለፅ ይችላሉ Duka AI ሲቪዎን ወደ እንግሊዝኛ ቀይሮ ይሰራልዎታል።',
+    'ያልገባዎትን ነገር ምንም ሳይፅፉ ይዝለሉ Duka AI በሚገባዎት መልኩ በኋላ ይጥይቀዎታል።'
+  ];
+
   const CV_INTAKE_STEPS = [
     {
       key: 'contact',
       title: 'Contact details',
-      amharicNote: 'በአማርኛ በግለፅ ይችላሉ Duka AI ሲቪዎን ወደ እንግሊዝኛ ቀይሮ ይሰራልዎታል።',
       fields: [
-        { id: 'fullName', label: 'Full name', type: 'text', placeholder: 'e.g. Yilak Abay' },
+        { id: 'fullName', label: 'Full name', type: 'text', placeholder: 'e.g. Daniel Ayele Abebe' },
         { id: 'title', label: 'Professional title / role you want', type: 'text', placeholder: 'e.g. Marketing Specialist' },
         { id: 'phone', label: 'Phone number', type: 'text', placeholder: 'e.g. +251 9xx xxx xxx' },
         { id: 'email', label: 'Email address', type: 'text', placeholder: 'e.g. you@example.com' },
@@ -3367,17 +3374,14 @@
       key: 'profile',
       title: 'About you',
       fields: [
-        { id: 'profile', label: 'A few sentences about yourself (optional)', type: 'textarea', rows: 4,
+        { id: 'profile', label: 'A few sentences about yourself (optional) (ስለራስዎ የተወሰነ አረፍተ ነገር ይፃፉ:- በአማርኛ ወይም በእንግሊዝኛ በሚቀልዎት ቋንቋ ይፃፉ, እርስዎ ማነዎት እና ምን ይፈልጋሉ አጠር አድርገው ይፃፉ ምን እንደሚፅፉ ግራ ከገባዎት ምንም ሳይፅፉ የለፉት Duka AI ይፅፍለዎታል።)', type: 'textarea', rows: 4,
           placeholder: 'Who you are, what you\'re looking for, your strongest skills — a sentence or two is enough.' }
       ]
     },
     {
       key: 'education',
       title: 'Education',
-      fields: [
-        { id: 'education', label: 'Your education', type: 'textarea', rows: 4,
-          placeholder: 'Degree, school name, and year — e.g.\nBA in Accounting, Addis Ababa University, 2022' }
-      ]
+      type: 'repeatable-education'
     },
     {
       key: 'experience',
@@ -3406,14 +3410,29 @@
     }
   ];
 
+  // Each education entry's own field set — reused once per entry when
+  // rendering the repeatable "Education" step, and again when the user adds
+  // another one via "add education".
+  const CV_INTAKE_EDUCATION_FIELDS = [
+    { id: 'school', label: 'College / University / School name', type: 'text', placeholder: 'e.g. Addis Ababa University' },
+    { id: 'degree', label: 'Degree type', type: 'text', placeholder: 'e.g. BA' },
+    { id: 'field', label: 'Field of study', type: 'text', placeholder: 'e.g. Accounting and Finance' },
+    { id: 'start', label: 'Start month and year (የጀመሩበት ወር እና አመት በአውሮፓውያን አቆጣጠር)', type: 'text', placeholder: 'e.g. October, 2023' },
+    { id: 'grad', label: 'Graduation month and year (የተመረቁበት ወር እና አመት በአውሮፓውያን አቆጣጠር)', type: 'text', placeholder: 'e.g. June, 2026' },
+    { id: 'cgpa', label: 'CGPA', type: 'text', placeholder: 'e.g. 3.45/4.00' },
+    { id: 'exitExam', label: 'Exit Exam Result (የዩኒቨርሲት መውጫ ፈተና ካልተፈተኑ ወይም ተፈትነው ማለፊያ ውጤት ካላስመዘገቡ ይዝለሉት)', type: 'text', placeholder: 'e.g. Passed' }
+  ];
+
   let cvIntakeStepIndex = 0;
   let cvIntakeValues = {};
   let cvIntakeSkippedSteps = {};
+  let cvIntakeEducationEntries = [{}]; // always at least one entry's worth of fields on screen
 
   function openCvIntakeForm() {
     cvIntakeStepIndex = 0;
     cvIntakeValues = {};
     cvIntakeSkippedSteps = {};
+    cvIntakeEducationEntries = [{}];
     renderCvIntakeStep();
     document.getElementById('cvIntakeFormOverlay').classList.remove('hidden');
   }
@@ -3424,28 +3443,62 @@
 
   function cvIntakeSaveCurrentStepValues() {
     const step = CV_INTAKE_STEPS[cvIntakeStepIndex];
+    if (step.type === 'repeatable-education') {
+      cvIntakeEducationEntries.forEach((entry, i) => {
+        for (const f of CV_INTAKE_EDUCATION_FIELDS) {
+          const el = document.getElementById(`cvIntakeEdu_${i}_${f.id}`);
+          if (el) entry[f.id] = el.value;
+        }
+      });
+      return;
+    }
     for (const f of step.fields) {
       const el = document.getElementById('cvIntake_' + f.id);
       if (el) cvIntakeValues[f.id] = el.value;
     }
   }
 
+  function cvIntakeAddEducationEntry() {
+    cvIntakeSaveCurrentStepValues();
+    cvIntakeEducationEntries.push({});
+    renderCvIntakeStep();
+  }
+
   function renderCvIntakeStep() {
     const step = CV_INTAKE_STEPS[cvIntakeStepIndex];
     const body = document.getElementById('cvIntakeFormBody');
     let html = `<h4 class="text-sm font-bold text-gray-800 mb-3">${step.title}</h4>`;
-    if (step.amharicNote) {
-      html += `<div class="mb-4 px-3 py-2.5 rounded-xl bg-indigo-50 text-xs font-semibold text-indigo-700" style="line-height:1.5;">${step.amharicNote}</div>`;
-    }
-    for (const f of step.fields) {
-      const val = cvIntakeValues[f.id] || '';
-      html += `<div class="mb-4">
-        <label class="block text-xs font-bold text-gray-600 mb-1.5">${f.label}</label>
-        ${f.type === 'textarea'
-          ? `<textarea id="cvIntake_${f.id}" rows="${f.rows || 3}" placeholder="${f.placeholder || ''}" class="w-full text-sm border border-gray-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2" style="resize:vertical;">${val}</textarea>`
-          : `<input type="text" id="cvIntake_${f.id}" value="${val}" placeholder="${f.placeholder || ''}" class="w-full text-sm border border-gray-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2">`}
-        ${f.hint ? `<div class="text-xs text-gray-400 mt-1.5">${f.hint}</div>` : ''}
+    html += CV_INTAKE_AMHARIC_NOTES.map(note =>
+      `<div class="mb-3 px-3 py-2.5 rounded-xl bg-indigo-50 text-xs font-semibold text-indigo-700" style="line-height:1.5;">${note}</div>`
+    ).join('');
+
+    if (step.type === 'repeatable-education') {
+      cvIntakeEducationEntries.forEach((entry, i) => {
+        if (i > 0) html += `<div class="border-t border-gray-100 my-4 pt-1"></div>`;
+        html += `<div class="text-xs font-bold text-gray-400 mb-2">Education ${i + 1}</div>`;
+        for (const f of CV_INTAKE_EDUCATION_FIELDS) {
+          const val = entry[f.id] || '';
+          html += `<div class="mb-4">
+            <label class="block text-xs font-bold text-gray-600 mb-1.5">${f.label}</label>
+            <input type="text" id="cvIntakeEdu_${i}_${f.id}" value="${val}" placeholder="${f.placeholder || ''}" class="w-full text-sm border border-gray-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2">
+          </div>`;
+        }
+      });
+      html += `<div class="mb-2">
+        <button type="button" onclick="cvIntakeAddEducationEntry()" class="w-full py-2.5 rounded-xl border border-dashed border-gray-300 text-xs font-bold text-gray-500 hover:bg-gray-50">+ Add education</button>
+        <div class="text-xs text-gray-400 mt-1.5">If you have additional education click "add education" button above (ተጨማሪ የትምህርት ዝግጅት ካለዎት "add education" የሚለውን ይጫኑ)</div>
       </div>`;
+    } else {
+      for (const f of step.fields) {
+        const val = cvIntakeValues[f.id] || '';
+        html += `<div class="mb-4">
+          <label class="block text-xs font-bold text-gray-600 mb-1.5">${f.label}</label>
+          ${f.type === 'textarea'
+            ? `<textarea id="cvIntake_${f.id}" rows="${f.rows || 3}" placeholder="${f.placeholder || ''}" class="w-full text-sm border border-gray-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2" style="resize:vertical;">${val}</textarea>`
+            : `<input type="text" id="cvIntake_${f.id}" value="${val}" placeholder="${f.placeholder || ''}" class="w-full text-sm border border-gray-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2">`}
+          ${f.hint ? `<div class="text-xs text-gray-400 mt-1.5">${f.hint}</div>` : ''}
+        </div>`;
+      }
     }
     body.innerHTML = html;
 
@@ -3481,7 +3534,11 @@
   // step without leaving half-typed junk behind.
   function cvIntakeFormSkipStep() {
     const step = CV_INTAKE_STEPS[cvIntakeStepIndex];
-    for (const f of step.fields) delete cvIntakeValues[f.id];
+    if (step.type === 'repeatable-education') {
+      cvIntakeEducationEntries = [{}];
+    } else {
+      for (const f of step.fields) delete cvIntakeValues[f.id];
+    }
     cvIntakeSkippedSteps[step.key] = true;
     if (cvIntakeStepIndex === CV_INTAKE_STEPS.length - 1) {
       cvIntakeFormSubmit();
@@ -3503,7 +3560,10 @@
     closeCvIntakeForm();
 
     const v = cvIntakeValues;
-    const hasAny = Object.values(v).some(val => (val || '').trim());
+    const filledEducation = cvIntakeEducationEntries.filter(entry =>
+      CV_INTAKE_EDUCATION_FIELDS.some(f => (entry[f.id] || '').trim())
+    );
+    const hasAny = Object.values(v).some(val => (val || '').trim()) || filledEducation.length > 0;
     if (!hasAny) return; // nothing filled in at all — just let the normal chat flow continue
 
     const lines = [];
@@ -3516,7 +3576,18 @@
     if (v.address) lines.push(`Current address: ${v.address}`);
     if (v.linkedin) lines.push(`LinkedIn: ${v.linkedin}`);
     if (v.profile) { lines.push('', 'About me:', v.profile); }
-    if (v.education) { lines.push('', 'Education:', v.education); }
+    if (filledEducation.length) {
+      lines.push('', 'Education:');
+      filledEducation.forEach((entry, i) => {
+        const parts = [];
+        if (entry.degree || entry.field) parts.push(`${entry.degree || ''}${entry.degree && entry.field ? ' in ' : ''}${entry.field || ''}`.trim());
+        if (entry.school) parts.push(entry.school);
+        if (entry.start || entry.grad) parts.push(`${entry.start || '?'} - ${entry.grad || 'present'}`);
+        if (entry.cgpa) parts.push(`CGPA: ${entry.cgpa}`);
+        if (entry.exitExam) parts.push(`Exit Exam: ${entry.exitExam}`);
+        lines.push(`${i + 1}. ${parts.filter(Boolean).join(', ')}`);
+      });
+    }
     if (v.experience) { lines.push('', 'Work experience:', v.experience); }
     if (v.skills) { lines.push('', 'Skills:', v.skills); }
     if (v.languages) { lines.push('', 'Languages:', v.languages); }
