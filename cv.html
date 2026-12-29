@@ -3385,11 +3385,9 @@
     },
     {
       key: 'experience',
-      title: 'Work experience',
-      fields: [
-        { id: 'experience', label: 'Jobs, internships, volunteering, or relevant projects', type: 'textarea', rows: 6,
-          placeholder: 'Company/organization, your role, dates, and what you did — e.g.\nAcme Corp, Sales Associate, 2021-2023\n- Grew monthly sales by 15%\n- Trained 3 new hires' }
-      ]
+      title: 'Work experience (የስራ ልምድ)',
+      type: 'repeatable-experience',
+      intro: 'Jobs, internships, volunteering, or relevant projects (መደበኛ ስራ, የልምምድ ስራ, የበጎ አድራጎት ስራ, ወይም ሌሎች ጠቃሚ ፕሮጀክቶች ላይ ተሳትፈዉ ከሆነ የሚከተለውን ይሙሉ)'
     },
     {
       key: 'skillsLanguages',
@@ -3423,16 +3421,35 @@
     { id: 'exitExam', label: 'Exit Exam Result (የዩኒቨርሲት መውጫ ፈተና ካልተፈተኑ ወይም ተፈትነው ማለፊያ ውጤት ካላስመዘገቡ ይዝለሉት)', type: 'text', placeholder: 'e.g. Passed' }
   ];
 
+  // Each work-experience entry's own field set — reused once per entry when
+  // rendering the repeatable "Work experience" step, and again when the user
+  // adds another one via "add experience". The 'toggle' field (currently
+  // working there or not) is handled specially in renderCvIntakeStep/
+  // cvIntakeSaveCurrentStepValues; 'end' only renders when that toggle isn't
+  // "yes".
+  const CV_INTAKE_EXPERIENCE_FIELDS = [
+    { id: 'company', label: 'Company/Organization name (የድርጅት/የተቋም ስም)', type: 'text', placeholder: 'e.g. Commercial Bank of Ethiopia' },
+    { id: 'workplace', label: 'Work place (ይሰሩበት የነበሩበት አድራሻ)', type: 'text', placeholder: 'e.g. Addis Ababa, Ethiopia' },
+    { id: 'position', label: 'Position (ሀላፊነት)', type: 'text', placeholder: 'e.g. Customer Service Intern' },
+    { id: 'start', label: 'Start month and year (ስራውን የጀመሩበት ወር እና አመት በአውሮፖውያን አቆጣጠር)', type: 'text', placeholder: 'e.g. December, 2024' },
+    { id: 'currentlyWorking', label: 'Do you still work in this company/organization? (አሁንም ድረስ በዚህ ድርጅት/ተቋም/ፕሮጀክት እየሰሩ ነው?)', type: 'toggle' },
+    { id: 'end', label: 'End date (ስራውን ያቆሙበት ወር እና አመት በአውሮፖውያን አቆጣጠር)', type: 'text', placeholder: 'e.g. October, 2026',
+      showIf: entry => entry.currentlyWorking !== 'yes' },
+    { id: 'role', label: 'What was your role in this company/organization/project? (በዚህ ድርጅት/ተቋም/ፕሮጀክት ውስጥ የርስዎ ሚና ምን ነበር፣ ምን ምን ተግባራትን ያከናውኑ ነበር?)', type: 'textarea', rows: 4 }
+  ];
+
   let cvIntakeStepIndex = 0;
   let cvIntakeValues = {};
   let cvIntakeSkippedSteps = {};
   let cvIntakeEducationEntries = [{}]; // always at least one entry's worth of fields on screen
+  let cvIntakeExperienceEntries = [{}];
 
   function openCvIntakeForm() {
     cvIntakeStepIndex = 0;
     cvIntakeValues = {};
     cvIntakeSkippedSteps = {};
     cvIntakeEducationEntries = [{}];
+    cvIntakeExperienceEntries = [{}];
     renderCvIntakeStep();
     document.getElementById('cvIntakeFormOverlay').classList.remove('hidden');
   }
@@ -3452,6 +3469,17 @@
       });
       return;
     }
+    if (step.type === 'repeatable-experience') {
+      cvIntakeExperienceEntries.forEach((entry, i) => {
+        for (const f of CV_INTAKE_EXPERIENCE_FIELDS) {
+          if (f.type === 'toggle') continue; // kept live on entry by the Yes/No buttons themselves
+          if (f.showIf && !f.showIf(entry)) continue; // not currently rendered — don't overwrite with a missing element
+          const el = document.getElementById(`cvIntakeExp_${i}_${f.id}`);
+          if (el) entry[f.id] = el.value;
+        }
+      });
+      return;
+    }
     for (const f of step.fields) {
       const el = document.getElementById('cvIntake_' + f.id);
       if (el) cvIntakeValues[f.id] = el.value;
@@ -3461,6 +3489,21 @@
   function cvIntakeAddEducationEntry() {
     cvIntakeSaveCurrentStepValues();
     cvIntakeEducationEntries.push({});
+    renderCvIntakeStep();
+  }
+
+  function cvIntakeAddExperienceEntry() {
+    cvIntakeSaveCurrentStepValues();
+    cvIntakeExperienceEntries.push({});
+    renderCvIntakeStep();
+  }
+
+  // Flips an experience entry's "still working here" toggle and re-renders —
+  // re-rendering is what shows/hides the End date field via each field's
+  // showIf().
+  function cvIntakeSetExperienceCurrentlyWorking(entryIndex, value) {
+    cvIntakeSaveCurrentStepValues();
+    cvIntakeExperienceEntries[entryIndex].currentlyWorking = value;
     renderCvIntakeStep();
   }
 
@@ -3487,6 +3530,37 @@
       html += `<div class="mb-2">
         <button type="button" onclick="cvIntakeAddEducationEntry()" class="w-full py-2.5 rounded-xl border border-dashed border-gray-300 text-xs font-bold text-gray-500 hover:bg-gray-50">+ Add education</button>
         <div class="text-xs text-gray-400 mt-1.5">If you have additional education click "add education" button above (ተጨማሪ የትምህርት ዝግጅት ካለዎት "add education" የሚለውን ይጫኑ)</div>
+      </div>`;
+    } else if (step.type === 'repeatable-experience') {
+      if (step.intro) html += `<div class="text-xs text-gray-500 mb-3" style="line-height:1.5;">${step.intro}</div>`;
+      cvIntakeExperienceEntries.forEach((entry, i) => {
+        if (i > 0) html += `<div class="border-t border-gray-100 my-4 pt-1"></div>`;
+        html += `<div class="text-xs font-bold text-gray-400 mb-2">Experience ${i + 1}</div>`;
+        for (const f of CV_INTAKE_EXPERIENCE_FIELDS) {
+          if (f.showIf && !f.showIf(entry)) continue;
+          if (f.type === 'toggle') {
+            const cw = entry.currentlyWorking;
+            html += `<div class="mb-4">
+              <label class="block text-xs font-bold text-gray-600 mb-1.5">${f.label}</label>
+              <div class="flex gap-2">
+                <button type="button" onclick="cvIntakeSetExperienceCurrentlyWorking(${i}, 'yes')" class="flex-1 py-2 rounded-xl text-sm font-bold border ${cw === 'yes' ? 'text-white' : 'text-gray-600 border-gray-200'}" style="${cw === 'yes' ? 'background:#111318;border-color:#111318;' : ''}">Yes / አዎ</button>
+                <button type="button" onclick="cvIntakeSetExperienceCurrentlyWorking(${i}, 'no')" class="flex-1 py-2 rounded-xl text-sm font-bold border ${cw === 'no' ? 'text-white' : 'text-gray-600 border-gray-200'}" style="${cw === 'no' ? 'background:#111318;border-color:#111318;' : ''}">No / አይ</button>
+              </div>
+            </div>`;
+            continue;
+          }
+          const val = entry[f.id] || '';
+          html += `<div class="mb-4">
+            <label class="block text-xs font-bold text-gray-600 mb-1.5">${f.label}</label>
+            ${f.type === 'textarea'
+              ? `<textarea id="cvIntakeExp_${i}_${f.id}" rows="${f.rows || 3}" placeholder="${f.placeholder || ''}" class="w-full text-sm border border-gray-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2" style="resize:vertical;">${val}</textarea>`
+              : `<input type="text" id="cvIntakeExp_${i}_${f.id}" value="${val}" placeholder="${f.placeholder || ''}" class="w-full text-sm border border-gray-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2">`}
+          </div>`;
+        }
+      });
+      html += `<div class="mb-2">
+        <button type="button" onclick="cvIntakeAddExperienceEntry()" class="w-full py-2.5 rounded-xl border border-dashed border-gray-300 text-xs font-bold text-gray-500 hover:bg-gray-50">+ Add experience</button>
+        <div class="text-xs text-gray-400 mt-1.5">If you have additional work experience click "add experience" button above (ተጨማሪ የስራ ልምድ ካልዎትት "add experience" የሚለውን ይጫኑ)</div>
       </div>`;
     } else {
       for (const f of step.fields) {
@@ -3536,6 +3610,8 @@
     const step = CV_INTAKE_STEPS[cvIntakeStepIndex];
     if (step.type === 'repeatable-education') {
       cvIntakeEducationEntries = [{}];
+    } else if (step.type === 'repeatable-experience') {
+      cvIntakeExperienceEntries = [{}];
     } else {
       for (const f of step.fields) delete cvIntakeValues[f.id];
     }
@@ -3563,7 +3639,10 @@
     const filledEducation = cvIntakeEducationEntries.filter(entry =>
       CV_INTAKE_EDUCATION_FIELDS.some(f => (entry[f.id] || '').trim())
     );
-    const hasAny = Object.values(v).some(val => (val || '').trim()) || filledEducation.length > 0;
+    const filledExperience = cvIntakeExperienceEntries.filter(entry =>
+      CV_INTAKE_EXPERIENCE_FIELDS.some(f => f.type !== 'toggle' && (entry[f.id] || '').trim())
+    );
+    const hasAny = Object.values(v).some(val => (val || '').trim()) || filledEducation.length > 0 || filledExperience.length > 0;
     if (!hasAny) return; // nothing filled in at all — just let the normal chat flow continue
 
     const lines = [];
@@ -3588,7 +3667,19 @@
         lines.push(`${i + 1}. ${parts.filter(Boolean).join(', ')}`);
       });
     }
-    if (v.experience) { lines.push('', 'Work experience:', v.experience); }
+    if (filledExperience.length) {
+      lines.push('', 'Work experience:');
+      filledExperience.forEach((entry, i) => {
+        const parts = [];
+        if (entry.position) parts.push(entry.position);
+        if (entry.company) parts.push(entry.company);
+        if (entry.workplace) parts.push(entry.workplace);
+        const stillWorking = entry.currentlyWorking === 'yes';
+        if (entry.start || stillWorking || entry.end) parts.push(`${entry.start || '?'} - ${stillWorking ? 'present' : (entry.end || '?')}`);
+        lines.push(`${i + 1}. ${parts.filter(Boolean).join(', ')}`);
+        if (entry.role) lines.push(`   ${entry.role.split('\n').join('\n   ')}`);
+      });
+    }
     if (v.skills) { lines.push('', 'Skills:', v.skills); }
     if (v.languages) { lines.push('', 'Languages:', v.languages); }
     if (v.achievements) { lines.push('', 'Achievements:', v.achievements); }
