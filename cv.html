@@ -373,6 +373,35 @@
     </div>
   </div>
 
+  <!-- ── CV intake form (token-saving wizard shown right after a template is
+       picked, before the AI chat starts) ──────────────────────────────────
+       Collects everything the AI would otherwise gather over many
+       conversational turns (contact info, education, experience, skills,
+       etc.) in one short Next/Previous/Skip wizard, then hands it all to
+       the AI as a single opening chat message — cutting the number of
+       back-and-forth turns (and therefore tokens) the AI chat needs for a
+       first draft. Purely optional: "Skip, I'll just chat" at any point
+       drops straight into the normal conversational flow with nothing
+       sent. -->
+  <div id="cvIntakeFormOverlay" class="hidden fixed inset-0 bg-black/50 z-[310] flex items-center justify-center px-4 py-6">
+    <div class="bg-white rounded-2xl max-w-md w-full shadow-xl flex flex-col" style="max-height:92vh;">
+      <div class="px-5 pt-5 pb-3 border-b border-gray-100 flex-shrink-0">
+        <div class="flex items-center justify-between mb-1">
+          <h3 class="text-base font-bold text-gray-800">Quick CV details</h3>
+          <button type="button" onclick="cvIntakeFormSkipAll()" class="text-xs font-semibold text-gray-400 hover:text-gray-600">Skip, I'll just chat</button>
+        </div>
+        <p class="text-xs text-gray-500">Fill this in once and Duka AI can put your CV together right away, with far less back-and-forth.</p>
+        <div id="cvIntakeStepDots" class="flex items-center gap-1.5 mt-3"></div>
+      </div>
+      <div id="cvIntakeFormBody" class="px-5 py-4 overflow-y-auto" style="flex:1 1 auto;"></div>
+      <div class="px-5 py-4 border-t border-gray-100 flex items-center gap-2 flex-shrink-0">
+        <button type="button" id="cvIntakeBtnPrev" onclick="cvIntakeFormPrev()" class="px-4 py-2.5 rounded-full text-sm font-semibold text-gray-600 hover:bg-gray-100">Previous</button>
+        <button type="button" onclick="cvIntakeFormSkipStep()" class="px-4 py-2.5 rounded-full text-sm font-semibold text-gray-400 hover:bg-gray-100">Skip this</button>
+        <button type="button" id="cvIntakeBtnNext" onclick="cvIntakeFormNext()" class="ml-auto px-5 py-2.5 rounded-full text-sm font-bold text-white" style="background:#111318;">Next</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ── Photo cropper overlay (frame matches the selected template's photo shape) ── -->
   <div id="cropperOverlay">
     <p id="cropperInstructions" class="text-white text-sm font-semibold mb-3">Position your photo inside the circle</p>
@@ -3303,6 +3332,206 @@
     document.getElementById('topBarSubtitle').textContent = formatSessionTitle(currentSession);
     renderSessionList();
     saveSessionToServer(); // create the doc on the server right away, so a refresh right after picking a template doesn't lose it
+
+    openCvIntakeForm();
+  }
+
+  // ── CV intake form (token-saving wizard) ──────────────────────────────────
+  // Every field here maps to something the AI's system prompt (functions/
+  // cv-chat.mjs) would otherwise ask for one conversational turn at a time:
+  // contact details, education, experience, skills/languages, and the
+  // optional extras (achievements/certifications/references). Rather than
+  // reproducing the AI's full structured content-object schema client-side
+  // (name/subtitle/contact/education/languages/profile/skills/experience/
+  // achievements/certifications/references), each step collects plain,
+  // clearly-labeled text — the AI is already instructed to build that exact
+  // schema from whatever the user describes, so handing it one well-labeled
+  // message up front does the same job as asking it piece by piece, just in
+  // a single turn instead of many.
+  const CV_INTAKE_STEPS = [
+    {
+      key: 'contact',
+      title: 'Contact details',
+      amharicNote: 'በአማርኛ በግለፅ ይችላሉ Duka AI ሲቪዎን ወደ እንግሊዝኛ ቀይሮ ይሰራልዎታል።',
+      fields: [
+        { id: 'fullName', label: 'Full name', type: 'text', placeholder: 'e.g. Yilak Abay' },
+        { id: 'title', label: 'Professional title / role you want', type: 'text', placeholder: 'e.g. Marketing Specialist' },
+        { id: 'phone', label: 'Phone number', type: 'text', placeholder: 'e.g. +251 9xx xxx xxx' },
+        { id: 'email', label: 'Email address', type: 'text', placeholder: 'e.g. you@example.com' },
+        { id: 'address', label: 'Current address', type: 'text', placeholder: 'e.g. Addis Ababa, Ethiopia',
+          hint: 'Tip: we recommend a large Ethiopian city (e.g. Addis Ababa, Adama, Bahir Dar, Hawassa) — even if you\'re not there, you\'re expected to relocate if invited for a written exam or interview.' },
+        { id: 'linkedin', label: 'LinkedIn profile (optional)', type: 'text', placeholder: 'e.g. https://www.linkedin.com/in/yourname' }
+      ]
+    },
+    {
+      key: 'profile',
+      title: 'About you',
+      fields: [
+        { id: 'profile', label: 'A few sentences about yourself (optional)', type: 'textarea', rows: 4,
+          placeholder: 'Who you are, what you\'re looking for, your strongest skills — a sentence or two is enough.' }
+      ]
+    },
+    {
+      key: 'education',
+      title: 'Education',
+      fields: [
+        { id: 'education', label: 'Your education', type: 'textarea', rows: 4,
+          placeholder: 'Degree, school name, and year — e.g.\nBA in Accounting, Addis Ababa University, 2022' }
+      ]
+    },
+    {
+      key: 'experience',
+      title: 'Work experience',
+      fields: [
+        { id: 'experience', label: 'Jobs, internships, volunteering, or relevant projects', type: 'textarea', rows: 6,
+          placeholder: 'Company/organization, your role, dates, and what you did — e.g.\nAcme Corp, Sales Associate, 2021-2023\n- Grew monthly sales by 15%\n- Trained 3 new hires' }
+      ]
+    },
+    {
+      key: 'skillsLanguages',
+      title: 'Skills & languages',
+      fields: [
+        { id: 'skills', label: 'Skills (comma-separated)', type: 'textarea', rows: 2, placeholder: 'e.g. Excel, Customer Service, Project Management' },
+        { id: 'languages', label: 'Languages', type: 'textarea', rows: 2, placeholder: 'e.g. Amharic - Native, English - Fluent' }
+      ]
+    },
+    {
+      key: 'extras',
+      title: 'Achievements & more (optional)',
+      fields: [
+        { id: 'achievements', label: 'Achievements / awards', type: 'textarea', rows: 2, placeholder: 'e.g. Top of class, 2022; Regional sales award, 2023' },
+        { id: 'certifications', label: 'Certifications', type: 'textarea', rows: 2, placeholder: 'e.g. Google Data Analytics Certificate, Coursera' },
+        { id: 'references', label: 'References', type: 'textarea', rows: 2, placeholder: 'e.g. Jane Doe, Manager at Acme Corp, jane@acme.com' }
+      ]
+    }
+  ];
+
+  let cvIntakeStepIndex = 0;
+  let cvIntakeValues = {};
+  let cvIntakeSkippedSteps = {};
+
+  function openCvIntakeForm() {
+    cvIntakeStepIndex = 0;
+    cvIntakeValues = {};
+    cvIntakeSkippedSteps = {};
+    renderCvIntakeStep();
+    document.getElementById('cvIntakeFormOverlay').classList.remove('hidden');
+  }
+
+  function closeCvIntakeForm() {
+    document.getElementById('cvIntakeFormOverlay').classList.add('hidden');
+  }
+
+  function cvIntakeSaveCurrentStepValues() {
+    const step = CV_INTAKE_STEPS[cvIntakeStepIndex];
+    for (const f of step.fields) {
+      const el = document.getElementById('cvIntake_' + f.id);
+      if (el) cvIntakeValues[f.id] = el.value;
+    }
+  }
+
+  function renderCvIntakeStep() {
+    const step = CV_INTAKE_STEPS[cvIntakeStepIndex];
+    const body = document.getElementById('cvIntakeFormBody');
+    let html = `<h4 class="text-sm font-bold text-gray-800 mb-3">${step.title}</h4>`;
+    if (step.amharicNote) {
+      html += `<div class="mb-4 px-3 py-2.5 rounded-xl bg-indigo-50 text-xs font-semibold text-indigo-700" style="line-height:1.5;">${step.amharicNote}</div>`;
+    }
+    for (const f of step.fields) {
+      const val = cvIntakeValues[f.id] || '';
+      html += `<div class="mb-4">
+        <label class="block text-xs font-bold text-gray-600 mb-1.5">${f.label}</label>
+        ${f.type === 'textarea'
+          ? `<textarea id="cvIntake_${f.id}" rows="${f.rows || 3}" placeholder="${f.placeholder || ''}" class="w-full text-sm border border-gray-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2" style="resize:vertical;">${val}</textarea>`
+          : `<input type="text" id="cvIntake_${f.id}" value="${val}" placeholder="${f.placeholder || ''}" class="w-full text-sm border border-gray-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2">`}
+        ${f.hint ? `<div class="text-xs text-gray-400 mt-1.5">${f.hint}</div>` : ''}
+      </div>`;
+    }
+    body.innerHTML = html;
+
+    // Step dots
+    const dots = document.getElementById('cvIntakeStepDots');
+    dots.innerHTML = CV_INTAKE_STEPS.map((s, i) =>
+      `<div class="rounded-full" style="height:5px;flex:1;background:${i <= cvIntakeStepIndex ? '#111318' : '#e5e8ee'};"></div>`
+    ).join('');
+
+    document.getElementById('cvIntakeBtnPrev').style.visibility = cvIntakeStepIndex === 0 ? 'hidden' : 'visible';
+    document.getElementById('cvIntakeBtnNext').textContent = cvIntakeStepIndex === CV_INTAKE_STEPS.length - 1 ? 'Submit' : 'Next';
+  }
+
+  function cvIntakeFormNext() {
+    cvIntakeSaveCurrentStepValues();
+    if (cvIntakeStepIndex === CV_INTAKE_STEPS.length - 1) {
+      cvIntakeFormSubmit();
+      return;
+    }
+    cvIntakeStepIndex++;
+    renderCvIntakeStep();
+  }
+
+  function cvIntakeFormPrev() {
+    cvIntakeSaveCurrentStepValues();
+    if (cvIntakeStepIndex === 0) return;
+    cvIntakeStepIndex--;
+    renderCvIntakeStep();
+  }
+
+  // Skips just the current step's fields (clears anything typed there) and
+  // moves on — lets someone with, say, no certifications breeze past that
+  // step without leaving half-typed junk behind.
+  function cvIntakeFormSkipStep() {
+    const step = CV_INTAKE_STEPS[cvIntakeStepIndex];
+    for (const f of step.fields) delete cvIntakeValues[f.id];
+    cvIntakeSkippedSteps[step.key] = true;
+    if (cvIntakeStepIndex === CV_INTAKE_STEPS.length - 1) {
+      cvIntakeFormSubmit();
+      return;
+    }
+    cvIntakeStepIndex++;
+    renderCvIntakeStep();
+  }
+
+  // Abandons the whole form — the user just wants to type/attach a document
+  // in the normal chat instead. Nothing is sent; the AI's own greeting
+  // (already shown by selectTemplate) stands as the start of the chat.
+  function cvIntakeFormSkipAll() {
+    closeCvIntakeForm();
+  }
+
+  function cvIntakeFormSubmit() {
+    cvIntakeSaveCurrentStepValues();
+    closeCvIntakeForm();
+
+    const v = cvIntakeValues;
+    const hasAny = Object.values(v).some(val => (val || '').trim());
+    if (!hasAny) return; // nothing filled in at all — just let the normal chat flow continue
+
+    const lines = [];
+    lines.push("Here's my information for my CV — please use this instead of asking me one thing at a time:");
+    lines.push('');
+    if (v.fullName) lines.push(`Full name: ${v.fullName}`);
+    if (v.title) lines.push(`Professional title: ${v.title}`);
+    if (v.phone) lines.push(`Phone: ${v.phone}`);
+    if (v.email) lines.push(`Email: ${v.email}`);
+    if (v.address) lines.push(`Current address: ${v.address}`);
+    if (v.linkedin) lines.push(`LinkedIn: ${v.linkedin}`);
+    if (v.profile) { lines.push('', 'About me:', v.profile); }
+    if (v.education) { lines.push('', 'Education:', v.education); }
+    if (v.experience) { lines.push('', 'Work experience:', v.experience); }
+    if (v.skills) { lines.push('', 'Skills:', v.skills); }
+    if (v.languages) { lines.push('', 'Languages:', v.languages); }
+    if (v.achievements) { lines.push('', 'Achievements:', v.achievements); }
+    if (v.certifications) { lines.push('', 'Certifications:', v.certifications); }
+    if (v.references) { lines.push('', 'References:', v.references); }
+
+    const text = lines.join('\n');
+    const beforeMessages = conversationMessages.slice();
+    const userWrapEl = addBubble('user', text, [], undefined, undefined, beforeMessages);
+    const idx = turns.length;
+    const turn = { beforeMessages, userText: text, userFiles: [], photoBase64: photoBase64 || null, userWrapEl, assistantWrapEl: null };
+    turns.push(turn);
+    if (userWrapEl) setRetryHandler(userWrapEl, () => retryTurn(idx));
+    performTurn(turn, idx);
   }
 
   async function loadSession(id) {
