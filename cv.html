@@ -275,7 +275,7 @@
   <div id="historySidebar" class="fixed inset-0 w-full bg-white dark:bg-gray-900 z-50 flex flex-col -translate-x-full transition-transform duration-200 ease-out">
     <div class="flex items-center justify-between px-4 py-3 border-b border-gray-200 dark:border-gray-700">
       <div class="flex items-center gap-2">
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" style="width:18px;height:auto;display:block;"><polygon points="10,10 52,10 102,60 60,102 48,90 78,60 45,27 27,27 27,52 18,60 10,52" fill="#111318"/><polygon points="10,68 18,60 27,68 27,93 45,93 60,108 52,110 10,110" fill="#111318"/><polygon points="68,10 110,10 110,52 102,60 93,52 93,27 75,27 42,60 60,78 48,90 18,60" fill="#4338CA"/><polygon points="93,68 102,60 110,68 110,110 68,110 60,102 72,90 75,93 93,93" fill="#10B981"/></svg>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" style="width:18px;height:auto;display:block;"><polygon points="68,10 110,10 110,52 102,60 92,70 92,28 76,28 44,60 76,92 68,110 18,60" fill="#4338CA"/><polygon points="92,70 102,60 110,68 110,110 68,110 76,92 92,92" fill="#10B981"/><path fill-rule="evenodd" d="M10 10H52L102 60L52 110H10V68L18 60L10 52V10ZM28 28V92H44L76 60L44 28H28Z" fill="#111318"/><polygon points="60,18 73,31 60,44 47,31" fill="#4338CA"/></svg>
         <p class="text-sm font-bold text-gray-800 dark:text-gray-100 text-left">Duka AI</p>
       </div>
       <button onclick="closeSidebar()" class="w-7 h-7 flex items-center justify-center rounded-full hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-500" aria-label="Close">
@@ -306,7 +306,7 @@
        stay reachable via the sidebar (history icon); this tap goes
        straight to picking a template for a new CV. ────────────────────── -->
   <div id="greetingHome" class="hidden flex-1 flex-col items-center justify-center px-6 text-center">
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" style="width:2.6em;height:auto;display:block;"><polygon points="10,10 52,10 102,60 60,102 48,90 78,60 45,27 27,27 27,52 18,60 10,52" fill="#111318"/><polygon points="10,68 18,60 27,68 27,93 45,93 60,108 52,110 10,110" fill="#111318"/><polygon points="68,10 110,10 110,52 102,60 93,52 93,27 75,27 42,60 60,78 48,90 18,60" fill="#4338CA"/><polygon points="93,68 102,60 110,68 110,110 68,110 60,102 72,90 75,93 93,93" fill="#10B981"/></svg>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" style="width:2.6em;height:auto;display:block;"><polygon points="68,10 110,10 110,52 102,60 92,70 92,28 76,28 44,60 76,92 68,110 18,60" fill="#4338CA"/><polygon points="92,70 102,60 110,68 110,110 68,110 76,92 92,92" fill="#10B981"/><path fill-rule="evenodd" d="M10 10H52L102 60L52 110H10V68L18 60L10 52V10ZM28 28V92H44L76 60L44 28H28Z" fill="#111318"/><polygon points="60,18 73,31 60,44 47,31" fill="#4338CA"/></svg>
     <p id="greetingText" class="text-xl font-bold text-gray-800 dark:text-gray-100">Good morning!</p>
     <button onclick="showGallery()" class="mt-5 px-6 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-bold hover:bg-indigo-700 transition-colors">Build your CV</button>
   </div>
@@ -458,7 +458,7 @@
   // to the bottom of the chat and starts the phase-dot indicator; when the
   // reply arrives, the indicator stops and the row is removed, leaving the
   // same solid logo spot it always had.
-  const LOGO_MARK_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" class="logo-mark" style="width:28px;height:auto;display:block;"><polygon points="10,10 52,10 102,60 60,102 48,90 78,60 45,27 27,27 27,52 18,60 10,52" fill="#111318"/><polygon points="10,68 18,60 27,68 27,93 45,93 60,108 52,110 10,110" fill="#111318"/><polygon points="68,10 110,10 110,52 102,60 93,52 93,27 75,27 42,60 60,78 48,90 18,60" fill="#4338CA"/><polygon points="93,68 102,60 110,68 110,110 68,110 60,102 72,90 75,93 93,93" fill="#10B981"/></svg>`;
+  const LOGO_MARK_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" class="logo-mark" style="width:28px;height:auto;display:block;"><polygon points="68,10 110,10 110,52 102,60 92,70 92,28 76,28 44,60 76,92 68,110 18,60" fill="#4338CA"/><polygon points="92,70 102,60 110,68 110,110 68,110 76,92 92,92" fill="#10B981"/><path fill-rule="evenodd" d="M10 10H52L102 60L52 110H10V68L18 60L10 52V10ZM28 28V92H44L76 60L44 28H28Z" fill="#111318"/><polygon points="60,18 73,31 60,44 47,31" fill="#4338CA"/></svg>`;
 
   // What each REAL backend phase (see emitPhase() in cv-chat.mjs) looks
   // like on screen — a label plus its own dot choreography (the
