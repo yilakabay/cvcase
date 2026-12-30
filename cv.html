@@ -3357,11 +3357,11 @@
       title: 'Before you start',
       introParagraphs: [
         'You can answer the questions on this form in either Amharic or English, whichever language is easiest for you. Duka AI will create your CV in English.',
-        'You can skip any question you do not understand. After you fill out and submit the form, Duka AI will follow up on any unanswered questions in a way that is easy for you to understand.',
+        'You can skip any question you do not understand. After you fill out and submit the form, Duka AI will follow up on any unanswered questions in a way that is easy for you to understand.'
+      ],
+      introBoxParagraphs: [
         'በዚህ ፎርም ላይ የሚጠየቁትን ጥያቄዎች በአማርኛ ወይም በእንግሊዝኛ በሚቀልዎት ቋንቋ መግለፅ (መመለስ) ይችላሉ። Duka AI ሲቪዎን በእንግሊዝኛ ይሰራልዎታል።',
-        'ማንኛውንም ያልገባዎትን ነገር ሳይመልሱ ማለፍ ይችላሉ። Duka AI ፎርሙን ከሞሉ እና ከላኩ በኋላ ያልመለሷቸውን ጥያቄዎች በሚገባዎት መልኩ ይጠይቀዎታል።',
-        'በአማርኛ መግለፅ ይችላሉ Duka AI ሲቪዎን ወደ እንግሊዝኛ ቀይሮ ይሰራልዎታል።',
-        'ያልገባዎትን ነገር ምንም ሳይፅፉ ይዝለሉ Duka AI በሚገባዎት መልኩ በኋላ ይጥይቀዎታል።'
+        'ማንኛውንም ያልገባዎትን ነገር ሳይመልሱ ማለፍ ይችላሉ። Duka AI ፎርሙን ከሞሉ እና ከላኩ በኋላ ያልመለሷቸውን ጥያቄዎች በሚገባዎት መልኩ ይጠይቀዎታል።'
       ]
     },
     {
@@ -3524,6 +3524,13 @@
       html += step.introParagraphs.map(p =>
         `<p class="text-sm text-gray-700 mb-3" style="line-height:1.6;">${p}</p>`
       ).join('');
+      if (step.introBoxParagraphs && step.introBoxParagraphs.length) {
+        html += `<div class="px-3 py-2.5 rounded-xl bg-gray-100">` +
+          step.introBoxParagraphs.map(p =>
+            `<p class="text-sm font-semibold text-gray-700 mb-2 last:mb-0" style="line-height:1.6;">${p}</p>`
+          ).join('') +
+          `</div>`;
+      }
     } else if (step.type === 'repeatable-education') {
       cvIntakeEducationEntries.forEach((entry, i) => {
         if (i > 0) html += `<div class="border-t border-gray-100 my-4 pt-1"></div>`;
