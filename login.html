@@ -222,13 +222,13 @@
         }
         #toastContainer {
             position: fixed;
-            top: 18px; right: 18px;
+            top: 64px; left: 12px; right: 12px;
             z-index: 9999;
             display: flex;
             flex-direction: column;
+            align-items: center;
             gap: 8px;
             pointer-events: none;
-            max-width: 280px;
         }
 
         #loadingOverlay {
@@ -250,18 +250,6 @@
             max-width: 300px;
             width: 90%;
             box-shadow: 0 20px 60px rgba(0,0,0,0.2);
-        }
-
-        #loadLogoPath {
-            stroke-dasharray: 20000;
-            stroke-dashoffset: 20000;
-            animation: drawErase 2.6s cubic-bezier(0.4,0,0.6,1) infinite;
-        }
-        @keyframes drawErase {
-            0%   { stroke-dashoffset: 20000; }
-            42%  { stroke-dashoffset: 0; }
-            58%  { stroke-dashoffset: 0; }
-            100% { stroke-dashoffset: -20000; }
         }
 
         .tg-spinner {
@@ -289,7 +277,7 @@
 
 <div id="loadingOverlay">
     <div class="loading-box">
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" style="height:52px;width:auto;display:block;"><polygon points="68,10 110,10 110,52 102,60 92,70 92,28 76,28 44,60 76,92 68,110 18,60" fill="#4338CA"/><polygon points="92,70 102,60 110,68 110,110 68,110 76,92 92,92" fill="#10B981"/><path fill-rule="evenodd" d="M10 10H52L102 60L52 110H10V68L18 60L10 52V10ZM28 28V92H44L76 60L44 28H28Z" fill="#111318"/><polygon points="60,18 73,31 60,44 47,31" fill="#4338CA"/></svg>
+        <div style="width:40px;height:40px;margin:0 auto 14px;border:3px solid #e5e7eb;border-top-color:#111318;border-radius:50%;animation:spin 0.8s linear infinite;" class="loading-overlay-spinner"></div>
         <p id="loadMsg" style="font-family:'Plus Jakarta Sans',sans-serif;font-weight:600;font-size:0.95rem;color:var(--text);">Processing…</p>
         <p style="font-size:0.78rem;color:var(--text-3);margin-top:6px;">Please wait</p>
     </div>
@@ -406,22 +394,41 @@ function showStep(id) {
     document.getElementById(id).classList.remove('hidden');
 }
 
+// Boxed card toast (icon + message + dismiss "X") — kept identical to
+// app.html/cv.html's showMessage() so every page in the app shows the same
+// toast (same shape, same 8s duration), instead of this page's own older
+// thin colored-strip snackbar.
 function toast(type, msg) {
     var container = document.getElementById('toastContainer');
     var el = document.createElement('div');
-    var colors = { success: '#10b981', error: '#b3261e', info: '#f59e0b' };
-    var c = colors[type] || colors.info;
-    var cardBg = '#fff';
-    var cardBorder = '#e5e7eb';
-    el.style.cssText = 'display:flex;align-items:flex-start;gap:8px;background:'+cardBg+';border:1px solid '+cardBorder+';border-left:3px solid '+c+';border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,0.08);padding:9px 12px 9px 10px;pointer-events:auto;opacity:0;transform:translateX(16px);transition:opacity 0.2s,transform 0.2s;max-width:260px;word-break:break-word;';
-    var textColor = type === 'success' ? '#059669' : type === 'error' ? c : '#b45309';
-    el.innerHTML = '<span style="width:7px;height:7px;border-radius:50%;background:'+c+';flex-shrink:0;margin-top:4px;"></span><span style="font-size:0.78rem;font-weight:500;color:'+textColor+';line-height:1.4;">'+msg+'</span>';
+    var isSuccess = type === 'success';
+    var isError = type === 'error';
+    var accentColor = isSuccess ? '#10b981' : isError ? '#ef4444' : '#f59e0b';
+    var iconHtml;
+    if (isSuccess) {
+        iconHtml = '<span style="width:22px;height:22px;border-radius:50%;background:'+accentColor+';display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:1px;">'
+            + '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" style="width:13px;height:13px;"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5"/></svg></span>';
+    } else {
+        var iconPath = isError
+            ? '<path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m0 3.75h.008M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>'
+            : '<path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.75 16.126zM12 15.75h.007v.008H12v-.008z"/>';
+        iconHtml = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="'+accentColor+'" stroke-width="1.8" style="width:22px;height:22px;flex-shrink:0;margin-top:1px;">'+iconPath+'</svg>';
+    }
+    el.style.cssText = 'display:flex;align-items:flex-start;gap:10px;background:#fff;border:1px solid #e5e7eb;border-radius:14px;box-shadow:0 8px 24px rgba(0,0,0,0.14);padding:13px 12px 13px 14px;pointer-events:auto;opacity:0;transform:translateY(-8px);transition:opacity 0.2s ease,transform 0.2s ease;width:100%;max-width:480px;word-break:break-word;';
+    el.innerHTML = iconHtml
+        + '<span style="flex:1;font-size:0.85rem;font-weight:600;color:#1f2937;line-height:1.45;padding-top:1px;">'+msg+'</span>'
+        + '<button type="button" aria-label="Dismiss" class="toast-dismiss-btn" style="flex-shrink:0;background:none;border:none;cursor:pointer;color:#9ca3af;padding:2px;line-height:0;margin:-2px -2px 0 0;">'
+        + '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:16px;height:16px;"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg></button>';
     container.appendChild(el);
-    requestAnimationFrame(function() { el.style.opacity='1'; el.style.transform='translateX(0)'; });
-    setTimeout(function() {
-        el.style.opacity='0'; el.style.transform='translateX(16px)';
+    var hideTimer;
+    var dismiss = function() {
+        clearTimeout(hideTimer);
+        el.style.opacity='0'; el.style.transform='translateY(-8px)';
         setTimeout(function() { el.remove(); }, 220);
-    }, 4800);
+    };
+    el.querySelector('.toast-dismiss-btn').addEventListener('click', dismiss);
+    requestAnimationFrame(function() { el.style.opacity='1'; el.style.transform='translateY(0)'; });
+    hideTimer = setTimeout(dismiss, 8000);
 }
 
 // ── Persist a session after a successful login/registration ────────────────
