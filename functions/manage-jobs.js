@@ -104,7 +104,18 @@ function sanitizePosition(p) {
     fullDescription:  (p.fullDescription || '').toString().trim(),
     physicalAddress:  (p.physicalAddress  || '').toString().trim(),
     applicationEmail: (p.applicationEmail || '').toString().trim(),
-    applicationUrl
+    applicationUrl,
+    // Optional structured job-card labels. Each is stored ONLY when actually
+    // given (by the admin or extracted from the source posting) — left as an
+    // empty string otherwise, deliberately NOT defaulted to a placeholder
+    // like "Not specified", so the app's job card can simply omit a label
+    // instead of ever showing a "not stated" chip (per explicit product
+    // requirement: no label is better than a guessed/placeholder one).
+    employmentType:    (p.employmentType    || '').toString().trim(), // e.g. "Full-time", "Part-time", "Internship"
+    educationLevel:    (p.educationLevel    || '').toString().trim(), // e.g. "Bachelor's degree", "Diploma"
+    genderRequirement: (p.genderRequirement || '').toString().trim(), // "Male" or "Female" ONLY when the posting hard-requires one — never set for "females encouraged to apply" type language
+    ageRequirement:    (p.ageRequirement    || '').toString().trim(), // e.g. "Under 25", "25-35"
+    openSlots:         (p.openSlots         || '').toString().trim()  // number of people needed for THIS position, e.g. "2" or "3"
   };
 }
 

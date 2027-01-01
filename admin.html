@@ -1776,6 +1776,11 @@
         physicalAddress: String(p.physicalAddress || '').trim(),
         applicationEmail: String(p.applicationEmail || '').trim(),
         applicationUrl: String(p.applicationUrl || '').trim(),
+        employmentType: String(p.employmentType || '').trim(),
+        educationLevel: String(p.educationLevel || '').trim(),
+        genderRequirement: (String(p.genderRequirement || '').trim() === 'Male' || String(p.genderRequirement || '').trim() === 'Female') ? String(p.genderRequirement).trim() : '',
+        ageRequirement: String(p.ageRequirement || '').trim(),
+        openSlots: String(p.openSlots || '').trim(),
         emailNeedsReview: !!p.emailProtected && !String(p.applicationEmail || '').trim()
       };
     });
@@ -2012,6 +2017,23 @@
       <textarea class="jp-experience w-full px-2 py-1.5 rounded-lg border border-gray-200 text-xs mb-2" rows="2" placeholder="Experience">${escapeHtml(p.experience)}</textarea>
       <textarea class="jp-short w-full px-2 py-1.5 rounded-lg border border-gray-200 text-xs mb-2" rows="2" placeholder="Short description (feed card teaser)">${escapeHtml(p.shortDescription)}</textarea>
       <textarea class="jp-full w-full px-2 py-1.5 rounded-lg border border-gray-200 text-xs mb-2" rows="4" placeholder="Full description (shown behind Detail button)">${escapeHtml(p.fullDescription)}</textarea>
+
+      <div class="mb-2">
+        <div class="text-[11px] font-semibold text-gray-500 mb-1.5">Optional job-card labels — leave blank if not stated in the posting; a blank field shows no label at all on the card</div>
+        <div class="grid grid-cols-2 gap-2 mb-2">
+          <input type="text" class="jp-employmentType px-2 py-1.5 rounded-lg border border-gray-200 text-xs" placeholder="Employment type (e.g. Full-time)" value="${escapeAttr(p.employmentType || '')}">
+          <input type="text" class="jp-educationLevel px-2 py-1.5 rounded-lg border border-gray-200 text-xs" placeholder="Education level (e.g. Bachelor's degree)" value="${escapeAttr(p.educationLevel || '')}">
+        </div>
+        <div class="grid grid-cols-3 gap-2">
+          <select class="jp-genderRequirement px-2 py-1.5 rounded-lg border border-gray-200 text-xs">
+            <option value="" ${!p.genderRequirement ? 'selected' : ''}>Gender: none</option>
+            <option value="Male" ${p.genderRequirement === 'Male' ? 'selected' : ''}>Male only</option>
+            <option value="Female" ${p.genderRequirement === 'Female' ? 'selected' : ''}>Female only</option>
+          </select>
+          <input type="text" class="jp-ageRequirement px-2 py-1.5 rounded-lg border border-gray-200 text-xs" placeholder="Age requirement (e.g. Under 25)" value="${escapeAttr(p.ageRequirement || '')}">
+          <input type="text" class="jp-openSlots px-2 py-1.5 rounded-lg border border-gray-200 text-xs" placeholder="# positions needed (e.g. 2)" value="${escapeAttr(p.openSlots || '')}">
+        </div>
+      </div>
 
       <div class="mt-2 pt-2 border-t border-gray-200">
         <div class="text-[11px] font-semibold text-gray-500 mb-1.5">How applicants can apply — fill in whichever ways this posting actually offers; leave the rest blank</div>
@@ -2295,7 +2317,7 @@
   function escapeAttr(s) { return escapeHtml(s).replace(/"/g, '&quot;'); }
 
   function addPositionCard() {
-    const blank = { title: '', qualification: '', experience: '', salary: 'Not specified', expireDate: 'Not specified', shortDescription: '', fullDescription: '', applicationUrl: '', applicationEmail: '', physicalAddress: '' };
+    const blank = { title: '', qualification: '', experience: '', salary: 'Not specified', expireDate: 'Not specified', shortDescription: '', fullDescription: '', applicationUrl: '', applicationEmail: '', physicalAddress: '', employmentType: '', educationLevel: '', genderRequirement: '', ageRequirement: '', openSlots: '' };
     jpStructured.positions.push(blank);
     document.getElementById('jpPositionsList').appendChild(buildPositionCard(blank, jpStructured.positions.length - 1));
     updateBulkUrlSelectAllVisibility();
@@ -2322,7 +2344,12 @@
         fullDescription:  card.querySelector('.jp-full').value.trim(),
         physicalAddress:  addrInput  ? addrInput.value.trim()  : '',
         applicationEmail: emailInput ? emailInput.value.trim() : '',
-        applicationUrl:   urlInput   ? urlInput.value.trim()   : ''
+        applicationUrl:   urlInput   ? urlInput.value.trim()   : '',
+        employmentType:    (card.querySelector('.jp-employmentType')    || {}).value?.trim()  || '',
+        educationLevel:    (card.querySelector('.jp-educationLevel')    || {}).value?.trim()  || '',
+        genderRequirement: (card.querySelector('.jp-genderRequirement') || {}).value?.trim()  || '',
+        ageRequirement:    (card.querySelector('.jp-ageRequirement')    || {}).value?.trim()  || '',
+        openSlots:         (card.querySelector('.jp-openSlots')         || {}).value?.trim()  || ''
       };
     });
   }

@@ -196,7 +196,12 @@ exports.handler = async (event, context) => {
             "physicalAddress": "If the posting allows submitting the application in person, the office/location address stated for THIS position. Otherwise empty string.",
             "applicationEmail": "If the posting allows applying by email, the email address stated for THIS position, extracted exactly as written. If the source page's email is hidden by spam/scraper protection (shown as placeholder text like \\"[email protected]\\" instead of a real address), leave this empty — never output that placeholder text. Otherwise empty string.",
             "emailProtected": "true (boolean, not string) ONLY if this position is meant to be applied to by email but the real address could not be read because the source hid/obfuscated it (e.g. shows literal placeholder text instead of a real address). false in every other case, including when no email method is offered at all.",
-            "applicationUrl": "If the posting allows applying via a link or online portal (not an email address), that URL for THIS position, extracted exactly as written. Otherwise empty string."
+            "applicationUrl": "If the posting allows applying via a link or online portal (not an email address), that URL for THIS position, extracted exactly as written. Otherwise empty string.",
+            "employmentType": "Short label ONLY if explicitly stated, e.g. \\"Full-time\\", \\"Part-time\\", \\"Contract\\", \\"Internship\\", \\"Freelance\\". Otherwise empty string.",
+            "educationLevel": "Short label (a few words, not a paragraph) for the MINIMUM education level explicitly required, e.g. \\"Bachelor's degree\\", \\"Diploma\\", \\"Master's degree\\", \\"High school diploma\\". Otherwise empty string. This is separate from the longer \\"qualification\\" paragraph above — just the short level, for a compact card label.",
+            "genderRequirement": "\\"Male\\" or \\"Female\\" ONLY if the posting states a hard requirement/restriction that only that gender may apply. Do NOT set this for encouragement language like \\"female candidates are encouraged to apply\\" or diversity statements — those are not requirements. Otherwise empty string.",
+            "ageRequirement": "Short label ONLY if an age requirement/limit is explicitly stated, e.g. \\"Under 25\\", \\"25-35 years\\", \\"Above 18\\". Otherwise empty string.",
+            "openSlots": "The NUMBER of people/positions needed for this specific opening if explicitly stated (e.g. \\"3 Accountants needed\\" -> \\"3\\"), as a short string. Otherwise empty string."
           }
         ]
       }
@@ -204,7 +209,7 @@ exports.handler = async (event, context) => {
       RULES:
       - If multiple distinct positions/openings are present in the source, create one object per position in the "positions" array, numbered implicitly by array order.
       - If only one position is present, return an array with a single object.
-      - Do not invent facts. If a field isn't stated in the source, use "Not specified".
+      - Do not invent facts. If a field isn't stated in the source, use "Not specified" (for salary/expireDate) or an empty string (for employmentType/educationLevel/genderRequirement/ageRequirement/openSlots) — never guess or infer these from unrelated context.
       - Keep "shortDescription" genuinely short (max ~30 words) — it's a preview, not the full posting.
       - "fullDescription" should be thorough and self-contained for that specific position only.
       - A posting can offer MORE THAN ONE way to apply at once (e.g. both in person and by email, or both email and an online link). Fill in "physicalAddress", "applicationEmail" and "applicationUrl" independently — each one on its own, based only on what that specific method's instructions say. Leave any of them empty if that method isn't offered. Do not pick just one.
