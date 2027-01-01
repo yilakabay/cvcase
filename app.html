@@ -2567,7 +2567,7 @@
             parts.push(`<span class="inline-flex items-center gap-1 bg-emerald-50 text-emerald-700 text-[0.7rem] font-semibold px-2.5 py-1 rounded-full"><svg class="h-3.5 w-3.5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M21 12a2.25 2.25 0 00-2.25-2.25H15a1.5 1.5 0 000 3h3.75A2.25 2.25 0 0021 12zm0 0v4.5A2.25 2.25 0 0118.75 18.75H5.25A2.25 2.25 0 013 16.5V7.5A2.25 2.25 0 015.25 5.25h10.5A2.25 2.25 0 0118 7.5v2.25"/></svg>${escapeHtmlJob(pos.salary)}</span>`);
             parts.push(`<span class="inline-flex items-center gap-1 bg-amber-50 text-amber-700 text-[0.7rem] font-semibold px-2.5 py-1 rounded-full"><svg class="h-3.5 w-3.5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5"/></svg>Due ${escapeHtmlJob(pos.expireDate)}</span>`);
             if (isNewlyPosted(job.createdAt)) {
-                parts.push(`<span class="inline-flex items-center gap-1 text-[0.7rem] font-bold text-indigo-600 dark:text-indigo-400"><svg class="h-3.5 w-3.5 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20"><path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.286 3.958a1 1 0 00.95.69h4.162c.969 0 1.371 1.24.588 1.81l-3.368 2.447a1 1 0 00-.363 1.118l1.287 3.957c.299.921-.755 1.688-1.54 1.118l-3.367-2.446a1 1 0 00-1.175 0l-3.367 2.446c-.784.57-1.838-.197-1.539-1.118l1.286-3.957a1 1 0 00-.363-1.118L2.93 9.385c-.783-.57-.38-1.81.588-1.81h4.163a1 1 0 00.95-.69l1.286-3.958z"/></svg>New</span>`);
+                parts.push(`<span class="inline-flex items-center gap-1 bg-[#111318] text-white text-[0.7rem] font-bold px-2.5 py-1 rounded-full"><svg class="h-3.5 w-3.5 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20"><path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.286 3.958a1 1 0 00.95.69h4.162c.969 0 1.371 1.24.588 1.81l-3.368 2.447a1 1 0 00-.363 1.118l1.287 3.957c.299.921-.755 1.688-1.54 1.118l-3.367-2.446a1 1 0 00-1.175 0l-3.367 2.446c-.784.57-1.838-.197-1.539-1.118l1.286-3.957a1 1 0 00-.363-1.118L2.93 9.385c-.783-.57-.38-1.81.588-1.81h4.163a1 1 0 00.95-.69l1.286-3.958z"/></svg>New</span>`);
             }
             parts.push(jobMetaLabel('experience', pos.experience));
             parts.push(jobMetaLabel('education', pos.educationLevel));
@@ -3272,8 +3272,7 @@
             document.getElementById('jobDetailCompany').textContent    = job.company;
             document.getElementById('jobDetailBadges').innerHTML       = jobBadgesHtml(job);
             document.getElementById('jobDetailTitle').textContent      = pos.title;
-            document.getElementById('jobDetailSalary').textContent     = pos.salary;
-            document.getElementById('jobDetailExpiry').textContent     = 'Due ' + pos.expireDate;
+            document.getElementById('jobDetailMetaLabels').innerHTML   = jobMetaLabelsHtml(job, pos);
             document.getElementById('jobDetailQualification').textContent = pos.qualification;
             document.getElementById('jobDetailExperience').textContent = pos.experience;
             document.getElementById('jobDetailFull').innerHTML         = formatJobDescriptionHtml(pos.fullDescription);
@@ -9122,10 +9121,7 @@
         </div>
         <div class="px-5 py-4 space-y-4 md:space-y-0 md:grid md:grid-cols-2 md:gap-x-8 md:gap-y-4">
             <div class="md:col-span-2">
-                <div class="flex gap-3 flex-wrap">
-                    <span class="bg-emerald-50 text-emerald-700 text-xs font-semibold px-3 py-1 rounded-full" id="jobDetailSalary"></span>
-                    <span class="bg-amber-50 text-amber-700 text-xs font-semibold px-3 py-1 rounded-full" id="jobDetailExpiry"></span>
-                </div>
+                <div class="flex gap-x-3 gap-y-1.5 flex-wrap items-center" id="jobDetailMetaLabels"></div>
             </div>
             <div>
                 <p class="text-sm font-bold text-black uppercase tracking-wide mb-1 dark:text-white">Qualification</p>
