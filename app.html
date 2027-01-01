@@ -2511,6 +2511,89 @@
             return escaped.replace(re, '<mark style="background:#fed7aa;color:#9a3412;padding:0 2px;border-radius:3px;">$1</mark>');
         }
 
+        // "Posted X ago" text for a job card, derived from job.createdAt —
+        // same relative-time style as the notifications list (notifListTime)
+        // but only day/hour granularity is meaningful here since jobs are
+        // re-checked far less often than notifications are read.
+        function jobPostedAgoText(createdAt) {
+            if (!createdAt) return '';
+            const d = new Date(createdAt);
+            if (isNaN(d.getTime())) return '';
+            const diff = Date.now() - d.getTime();
+            const hr = Math.floor(diff / 3600000), day = Math.floor(diff / 86400000);
+            if (hr < 1) return 'Posted just now';
+            if (hr === 1) return 'Posted an hour ago';
+            if (hr < 24) return `Posted ${hr} hours ago`;
+            if (day === 1) return 'Posted a day ago';
+            if (day < 30) return `Posted ${day} days ago`;
+            return `Posted ${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
+        }
+
+        // "New" label — only within 3 days of posting, computed live at
+        // render time from job.createdAt (never stored/hardcoded), so it
+        // disappears on its own once the job turns 4 days old.
+        function isNewlyPosted(createdAt) {
+            if (!createdAt) return false;
+            const d = new Date(createdAt);
+            if (isNaN(d.getTime())) return false;
+            return (Date.now() - d.getTime()) < 3 * 86400000;
+        }
+
+        // Minimal 14px inline icon, brand charcoal by default — shared by
+        // every unboxed job-card meta label below (experience, education,
+        // employment type, remote/onsite, open positions, gender, age).
+        function jobMetaIcon(pathD, extra) {
+            return `<svg class="h-3.5 w-3.5 flex-shrink-0 text-gray-400 dark:text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">${pathD}</svg>`;
+        }
+        const JOB_META_ICONS = {
+            experience: '<path stroke-linecap="round" stroke-linejoin="round" d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2m-2 0h12a2 2 0 012 2v8a2 2 0 01-2 2H6a2 2 0 01-2-2V8a2 2 0 012-2z"/>',
+            education: '<path d="M12 14l9-5-9-5-9 5 9 5z"/><path d="M12 14l6.16-3.422A12.083 12.083 0 0118 18.75M12 14L5.84 10.578A12.083 12.083 0 006 18.75m6-4.75v7"/>',
+            employmentType: '<path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>',
+            remote: '<path stroke-linecap="round" stroke-linejoin="round" d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>',
+            onsite: '<path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/>',
+            openSlots: '<path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a4 4 0 00-3-3.87M9 20H4v-2a4 4 0 013-3.87m6-8a4 4 0 110 8 4 4 0 010-8zm-6 4a4 4 0 100-8 4 4 0 000 8z"/>',
+            gender: '<path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>',
+            age: '<path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>'
+        };
+        // One plain icon+text pair, no border/pill/background — just flows
+        // in the wrapping row. Returns '' (omitted entirely) for blank text.
+        function jobMetaLabel(iconKey, text) {
+            if (!text) return '';
+            return `<span class="inline-flex items-center gap-1 text-[0.7rem] font-medium text-gray-500 dark:text-gray-400">${jobMetaIcon(JOB_META_ICONS[iconKey])}${escapeHtmlJob(text)}</span>`;
+        }
+        // Builds the full wrapping meta-label row for one position: existing
+        // salary/due-date pills first (untouched), then every new unboxed
+        // label that actually has data — "New" gets the AI indigo accent so
+        // it still reads as a highlight despite having no box of its own.
+        function jobMetaLabelsHtml(job, pos) {
+            const parts = [];
+            parts.push(`<span class="bg-emerald-50 text-emerald-700 text-[0.7rem] font-semibold px-2.5 py-1 rounded-full">${escapeHtmlJob(pos.salary)}</span>`);
+            parts.push(`<span class="bg-amber-50 text-amber-700 text-[0.7rem] font-semibold px-2.5 py-1 rounded-full">Due ${escapeHtmlJob(pos.expireDate)}</span>`);
+            if (isNewlyPosted(job.createdAt)) {
+                parts.push(`<span class="inline-flex items-center gap-1 text-[0.7rem] font-bold text-indigo-600 dark:text-indigo-400"><svg class="h-3.5 w-3.5 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20"><path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.286 3.958a1 1 0 00.95.69h4.162c.969 0 1.371 1.24.588 1.81l-3.368 2.447a1 1 0 00-.363 1.118l1.287 3.957c.299.921-.755 1.688-1.54 1.118l-3.367-2.446a1 1 0 00-1.175 0l-3.367 2.446c-.784.57-1.838-.197-1.539-1.118l1.286-3.957a1 1 0 00-.363-1.118L2.93 9.385c-.783-.57-.38-1.81.588-1.81h4.163a1 1 0 00.95-.69l1.286-3.958z"/></svg>New</span>`);
+            }
+            parts.push(jobMetaLabel('experience', pos.experience));
+            parts.push(jobMetaLabel('education', pos.educationLevel));
+            parts.push(jobMetaLabel('employmentType', pos.employmentType));
+            // isRemote is stored via `!!job.isRemote` for every job (see
+            // manage-jobs.js), so `false` means "not flagged remote" — it
+            // does NOT reliably mean the source stated on-site work. Only
+            // the true case is a genuine positive signal, so only "Remote"
+            // is ever shown here; there is no separate "On-site" label,
+            // since showing one on every non-remote job (including ones
+            // where it's simply unspecified) would violate the
+            // never-guess rule for these labels.
+            if (job.isRemote) {
+                parts.push(jobMetaLabel('remote', 'Remote'));
+            }
+            parts.push(jobMetaLabel('openSlots', pos.openSlots ? `${pos.openSlots} ${parseInt(pos.openSlots, 10) === 1 ? 'opening' : 'openings'}` : ''));
+            if (pos.genderRequirement === 'Male' || pos.genderRequirement === 'Female') {
+                parts.push(jobMetaLabel('gender', `${pos.genderRequirement} only`));
+            }
+            parts.push(jobMetaLabel('age', pos.ageRequirement));
+            return parts.filter(Boolean).join('');
+        }
+
         // Shared card builder for All Jobs, Smart Finder, and Saved Jobs.
         //
         // A single MongoDB job document can hold several open positions for
@@ -2588,15 +2671,12 @@
                             ${reasonText != null
                                 ? `<p class="text-sm font-semibold text-gray-800 mb-2 italic dark:text-gray-100">"${highlightTerms(reasonText, term)}"</p>`
                                 : `<p class="text-sm font-semibold text-gray-800 mb-3 dark:text-gray-100">${highlightTerms(pos.shortDescription, term)}</p>`}
-                            <div class="flex items-center justify-between gap-2">
-                                <div class="flex gap-2 flex-wrap">
-                                    <span class="bg-emerald-50 text-emerald-700 text-[0.7rem] font-semibold px-2.5 py-1 rounded-full">${escapeHtmlJob(pos.salary)}</span>
-                                    <span class="bg-amber-50 text-amber-700 text-[0.7rem] font-semibold px-2.5 py-1 rounded-full">Due ${escapeHtmlJob(pos.expireDate)}</span>
-                                </div>
-                                <div class="flex items-center gap-1.5 flex-shrink-0">
-                                    ${fitButtonHtml(job._id, posIdx)}
-                                    <button onclick="openJobDetail('${job._id}', ${posIdx})" class="bg-indigo-500 text-white text-xs font-semibold pl-4 pr-3 py-1.5 rounded-full hover:bg-indigo-600 transition-colors flex-shrink-0 inline-flex items-center gap-1">Detail<svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" /></svg></button>
-                                </div>
+                            <div class="flex gap-x-3 gap-y-1.5 flex-wrap items-center mb-3">
+                                ${jobMetaLabelsHtml(job, pos)}
+                            </div>
+                            <div class="flex items-center justify-end gap-1.5">
+                                ${fitButtonHtml(job._id, posIdx)}
+                                <button onclick="openJobDetail('${job._id}', ${posIdx})" class="bg-indigo-500 text-white text-xs font-semibold pl-4 pr-3 py-1.5 rounded-full hover:bg-indigo-600 transition-colors flex-shrink-0 inline-flex items-center gap-1">Detail<svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" /></svg></button>
                             </div>
                             ${fitReasonHtml(job._id, posIdx)}
                         </div>`;
@@ -2612,6 +2692,7 @@
                                     ${jobBadgesHtml(job)}
                                 </div>
                                 ${items.length > 1 ? `<p class="text-[0.7rem] text-gray-400 dark:text-gray-500">${items.length} open positions</p>` : ''}
+                                ${jobPostedAgoText(job.createdAt) ? `<p class="text-[0.7rem] text-gray-400 dark:text-gray-500">${jobPostedAgoText(job.createdAt)}</p>` : ''}
                             </div>
                         </div>
                         ${positionsHtml}
