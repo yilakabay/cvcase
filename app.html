@@ -2511,22 +2511,19 @@
             return escaped.replace(re, '<mark style="background:#fed7aa;color:#9a3412;padding:0 2px;border-radius:3px;">$1</mark>');
         }
 
-        // "Posted X ago" text for a job card, derived from job.createdAt —
-        // same relative-time style as the notifications list (notifListTime)
-        // but only day/hour granularity is meaningful here since jobs are
-        // re-checked far less often than notifications are read.
+        // "Posted ..." text for a job card, derived from job.createdAt —
+        // calendar-day based (Today / Yesterday / "Jan 01, 2026"), not an
+        // hours/days-ago counter, so it reads the same all day rather than
+        // ticking upward every time the card re-renders.
         function jobPostedAgoText(createdAt) {
             if (!createdAt) return '';
             const d = new Date(createdAt);
             if (isNaN(d.getTime())) return '';
-            const diff = Date.now() - d.getTime();
-            const hr = Math.floor(diff / 3600000), day = Math.floor(diff / 86400000);
-            if (hr < 1) return 'Posted just now';
-            if (hr === 1) return 'Posted an hour ago';
-            if (hr < 24) return `Posted ${hr} hours ago`;
-            if (day === 1) return 'Posted a day ago';
-            if (day < 30) return `Posted ${day} days ago`;
-            return `Posted ${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
+            const startOfDay = (dt) => new Date(dt.getFullYear(), dt.getMonth(), dt.getDate()).getTime();
+            const dayDiff = Math.round((startOfDay(new Date()) - startOfDay(d)) / 86400000);
+            if (dayDiff <= 0) return 'Posted today';
+            if (dayDiff === 1) return 'Posted yesterday';
+            return `Posted ${d.toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' })}`;
         }
 
         // "New" label — only within 3 days of posting, computed live at
