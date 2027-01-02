@@ -13,7 +13,7 @@
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
-    <title>Duka Sira — App</title>
+    <title>Duka Sira: App</title>
     <link rel="icon" type="image/svg+xml" href="/assets/brand/icon.svg">
     <link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1172,7 +1172,7 @@
             const label = document.getElementById(labelId);
             if (!zone || !label) return;
             if (count > 0) {
-                label.textContent = `${count} file${count !== 1 ? 's' : ''} selected — tap to add more`;
+                label.textContent = `${count} file${count !== 1 ? 's' : ''} selected, tap to add more`;
                 zone.classList.add('border-indigo-400', 'bg-indigo-50/50');
                 zone.classList.remove('border-gray-300');
             } else {
@@ -1224,7 +1224,7 @@
                 zone.innerHTML = `
                     <svg class="w-7 h-7 text-gray-400 mx-auto mb-2 dark:text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
                     <p id="cvDropLabel" class="text-sm font-semibold text-gray-600 dark:text-gray-300">Tap to upload your CV</p>
-                    <p class="text-xs text-gray-400 mt-1 dark:text-gray-500">PDF, Word, or image — up to 6 MB</p>`;
+                    <p class="text-xs text-gray-400 mt-1 dark:text-gray-500">PDF, Word, or image, up to 6 MB</p>`;
             }
         }
         function updateJdFilesList()  {
@@ -2927,7 +2927,7 @@
             pendingFitPosIdx = posIdx;
             document.getElementById('fcvError').classList.add('hidden');
             document.getElementById('fcvDropLabel').textContent = 'Tap to upload your CV';
-            document.getElementById('fcvDropSub').textContent = 'PDF, Word, or image — up to 6 MB';
+            document.getElementById('fcvDropSub').textContent = 'PDF, Word, or image, up to 6 MB';
             document.getElementById('fitCvUploadModal').classList.remove('hidden');
         }
 
@@ -3004,7 +3004,7 @@
                 drop.style.pointerEvents = '';
                 drop.classList.remove('border-indigo-400');
                 label.textContent = 'Tap to upload your CV';
-                sub.textContent = 'PDF, Word, or image — up to 6 MB';
+                sub.textContent = 'PDF, Word, or image, up to 6 MB';
                 errEl.textContent = friendlyError(err, 'Could not read that file. Please try again.');
                 errEl.classList.remove('hidden');
             }
@@ -3026,14 +3026,14 @@
         function friendlyError(input, fallback) {
             fallback = fallback || 'We are unable to complete your request right now. Please try again in a moment.';
             const isOffline = (typeof navigator !== 'undefined' && navigator.onLine === false);
-            if (isOffline) return 'Unable to complete — please check your internet connection and try again.';
+            if (isOffline) return 'Unable to complete. Please check your internet connection and try again.';
 
             const raw = (input instanceof Error) ? input.message : input;
             const text = (typeof raw === 'string') ? raw.trim() : '';
             if (!text) return fallback;
 
             const isNetworkError = (input instanceof Error) && /network|fetch/i.test(text);
-            if (isNetworkError) return 'Unable to complete — please check your internet connection and try again.';
+            if (isNetworkError) return 'Unable to complete. Please check your internet connection and try again.';
 
             // Signals that this text leaked from a third-party API/SDK or a
             // raw runtime error rather than one of our own hand-written
@@ -3153,7 +3153,7 @@
                             <svg class="w-8 h-8 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
                         </div>
                         <h2 class="text-lg font-bold text-gray-800 mb-1 dark:text-gray-100">No jobs posted yet</h2>
-                        <p class="text-sm text-gray-500 dark:text-gray-400">Check back soon — new jobs are added regularly.</p>
+                        <p class="text-sm text-gray-500 dark:text-gray-400">Check back soon. New jobs are added regularly.</p>
                     </div>`;
                 return;
             }
@@ -3421,19 +3421,19 @@
             if (!missingFullName && !missingPhone && !missingEmail && !missingAddress && !missingCv) return '';
 
             let html = `<div class="bg-amber-50 border border-amber-100 rounded-xl p-3 mb-4">
-                <p class="text-xs font-semibold text-amber-700 mb-2">A few details are missing from your profile — add them here and we'll save them for next time.</p>`;
+                <p class="text-xs font-semibold text-amber-700 mb-2">A few details are missing from your profile. Add them here and we'll save them for next time.</p>`;
 
             if (missingFullName) html += `<input type="text" id="jlFullName" placeholder="Full Name" class="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm mb-2 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-300 dark:bg-gray-900 dark:border-gray-700">`;
             if (missingPhone)    html += `<input type="tel" id="jlPhone" placeholder="Phone number" class="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm mb-2 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-300 dark:bg-gray-900 dark:border-gray-700">`;
             if (missingEmail)    html += `<input type="email" id="jlEmail" placeholder="Email" class="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm mb-2 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-300 dark:bg-gray-900 dark:border-gray-700">`;
-            if (missingAddress)  html += `<input type="text" id="jlAddress" placeholder="Address — e.g. Addis Ababa, Ethiopia" class="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm mb-2 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-300 dark:bg-gray-900 dark:border-gray-700">`;
+            if (missingAddress)  html += `<input type="text" id="jlAddress" placeholder="Address, e.g. Addis Ababa, Ethiopia" class="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm mb-2 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-300 dark:bg-gray-900 dark:border-gray-700">`;
 
             if (missingCv) {
                 html += `
                     <div id="jlCvDrop" onclick="document.getElementById('jlCvFileInput').click()"
                          class="border-2 border-dashed border-gray-300 rounded-xl p-4 text-center cursor-pointer hover:border-indigo-400 hover:bg-indigo-50/50 transition-colors dark:border-gray-600">
                         <p id="jlCvDropLabel" class="text-xs font-semibold text-gray-600 dark:text-gray-300">Tap to upload your CV</p>
-                        <p id="jlCvDropSub" class="text-[0.7rem] text-gray-400 mt-1 dark:text-gray-500">PDF, Word, or image — up to 6 MB</p>
+                        <p id="jlCvDropSub" class="text-[0.7rem] text-gray-400 mt-1 dark:text-gray-500">PDF, Word, or image , up to 6 MB</p>
                     </div>
                     <input type="file" id="jlCvFileInput" accept="application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/*" class="hidden" onchange="handleJobLetterCvUpload(event)">
                     <p class="text-xs text-gray-500 mt-2 text-center dark:text-gray-400">No CV yet? <button type="button" onclick="switchTab('cv')" class="text-indigo-600 font-semibold underline">Build one with AI</button></p>
@@ -3482,7 +3482,7 @@
 
                 if (jlCvExtractedText) {
                     label.textContent = 'CV ready: ' + stored.filename;
-                    sub.textContent = 'Text extracted — will be saved to your profile';
+                    sub.textContent = 'Text extracted, will be saved to your profile';
                 } else {
                     label.textContent = 'CV saved, but text could not be read';
                     sub.textContent = 'Try a clearer file if Smart Finder needs to read it';
@@ -3492,7 +3492,7 @@
                 drop.style.pointerEvents = '';
                 drop.classList.remove('border-indigo-400');
                 label.textContent = 'Tap to upload your CV';
-                sub.textContent = 'PDF, Word, or image — up to 6 MB';
+                sub.textContent = 'PDF, Word, or image, up to 6 MB';
                 errEl.textContent = 'Could not read that file. Please try again.';
                 errEl.classList.remove('hidden');
             }
@@ -3788,7 +3788,7 @@
                          class="border-2 border-dashed border-gray-300 rounded-xl p-5 text-center cursor-pointer hover:border-indigo-400 hover:bg-indigo-50/50 transition-colors dark:border-gray-600">
                         <svg class="w-7 h-7 text-gray-400 mx-auto mb-2 dark:text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
                         <p id="sfCvDropLabel" class="text-sm font-semibold text-gray-600 dark:text-gray-300">Tap to upload your CV</p>
-                        <p id="sfCvDropSub" class="text-xs text-gray-400 mt-1 dark:text-gray-500">PDF, Word, or image — up to 6 MB</p>
+                        <p id="sfCvDropSub" class="text-xs text-gray-400 mt-1 dark:text-gray-500">PDF, Word, or image , up to 6 MB</p>
                     </div>
                     <input type="file" id="sfCvFileInput" accept="application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/*" class="hidden" onchange="handleSmartFinderCvUpload(event)">
                     <p class="text-xs text-gray-500 mt-2 text-center dark:text-gray-400">No CV yet? <button type="button" onclick="switchTab('cv')" class="text-indigo-600 font-semibold underline">Build one with AI</button></p>
@@ -3865,7 +3865,7 @@
                 drop.style.pointerEvents = '';
                 drop.classList.remove('border-indigo-400');
                 label.textContent = 'Tap to upload your CV';
-                sub.textContent = 'PDF, Word, or image — up to 6 MB';
+                sub.textContent = 'PDF, Word, or image, up to 6 MB';
                 errEl.textContent = friendlyError(err, 'Something went wrong. Please try again.');
                 errEl.classList.remove('hidden');
             }
@@ -3907,7 +3907,7 @@
                             <svg class="w-7 h-7 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
                         </div>
                         <h3 class="text-base font-bold text-gray-800 mb-1 dark:text-gray-100">We need your CV first</h3>
-                        <p class="text-sm text-gray-500 mb-4 dark:text-gray-400">Smart Finder matches jobs against your CV. Add one below — it'll be saved to your profile for autofill everywhere else too.</p>
+                        <p class="text-sm text-gray-500 mb-4 dark:text-gray-400">Smart Finder matches jobs against your CV. Add one below, it'll be saved to your profile for autofill everywhere else too.</p>
                         ${smartFinderCvUploaderHtml()}
                     </div>`;
                 return;
@@ -3981,7 +3981,7 @@
                 });
 
                 if (flatPositions.length === 0) {
-                    listEl.innerHTML = '<p class="text-sm text-gray-400 italic text-center py-10 dark:text-gray-500">No jobs posted yet — nothing to match against.</p>';
+                    listEl.innerHTML = '<p class="text-sm text-gray-400 italic text-center py-10 dark:text-gray-500">No jobs posted yet. Nothing to match against.</p>';
                     return;
                 }
 
@@ -4139,7 +4139,7 @@
             // already visible) whenever unscanned positions remain.
             html += scanMoreSmartFinderButtonHtml();
 
-            listEl.innerHTML = `<div class="mb-1 px-1"><p class="text-xs text-gray-400 dark:text-gray-500">${matched.length} match${matched.length !== 1 ? 'es' : ''} found${matched.length > visible.length ? ` — showing ${visible.length}` : ''}</p></div>` + html;
+            listEl.innerHTML = `<div class="mb-1 px-1"><p class="text-xs text-gray-400 dark:text-gray-500">${matched.length} match${matched.length !== 1 ? 'es' : ''} found${matched.length > visible.length ? `, showing ${visible.length}` : ''}</p></div>` + html;
         }
 
         function loadMoreSmartFinderJobs() {
@@ -4482,10 +4482,10 @@
             if (n.type === 'letter_payment_rejected') return `Your letter payment could not be verified.`;
             if (n.type === 'letters_settled_via_tokens') return n.letterCount > 0
                 ? `${fmtCT(n.ctDeducted)} CT used to pay for ${n.letterCount} saved letter(s).`
-                : `${fmtCT(n.ctDeducted)} CT applied toward your unpaid letter(s) — not quite enough yet.`;
+                : `${fmtCT(n.ctDeducted)} CT applied toward your unpaid letter(s), not quite enough yet.`;
             if (n.type === 'cvs_settled_via_tokens') return n.cvCount > 0
                 ? `${fmtCT(n.ctDeducted)} CT used to unlock your CV.`
-                : `${fmtCT(n.ctDeducted)} CT applied toward your unpaid CV — not quite enough yet.`;
+                : `${fmtCT(n.ctDeducted)} CT applied toward your unpaid CV, not quite enough yet.`;
             if (n.type === 'letter_partial_credit_refunded') return `${fmtCT(n.tokens)} CT refunded to your balance.`;
             if (n.type === 'cv_partial_credit_refunded')     return `${fmtCT(n.tokens)} CT refunded to your balance.`;
             return 'New notification.';
@@ -4493,7 +4493,7 @@
         function notifBodyText(n) {
             const amt = `<strong>${Number(n.amount || 0).toFixed(2)} ETB</strong>`;
             const hasExcess = n.refundEligible && n.refundAmount > 0;
-            const excessLine = hasExcess ? `<br><br>You have <strong>${n.refundAmount.toFixed(2)} ETB</strong> excess — you can request a refund or leave it as a tip below.` : '';
+            const excessLine = hasExcess ? `<br><br>You have <strong>${n.refundAmount.toFixed(2)} ETB</strong> excess. You can request a refund or leave it as a tip below.` : '';
 
             if (n.type === 'payment_received') return `We received your payment of ${amt}. Our system will review it and add your CT within a few minutes. If your CT haven't arrived within 30 minutes, you'll be able to report it for manual review from your account page.`;
 
@@ -4512,50 +4512,50 @@
             }
 
             if (n.type === 'signup_bonus') {
-                return `<strong>Welcome to Duka Sira!</strong> We've added a one-time <strong>${fmtCT(n.tokens)} CT</strong> welcome gift to your balance — no payment needed.`
-                    + `<br><br><strong>What is CT?</strong> CT (Duka Sira Tokens) is the balance that pays for the app's Duka AI features — extracting and refining a job posting from a link or file, generating a tailored application letter, building your CV with Duka AI, the Duka AI job-fit check, and the Duka AI chat assistant. Every Duka AI action uses a small amount of CT based on how much work it actually takes.`
-                    + `<br><br>Your gift is enough to try these features for free. Once it runs low, you can top up any time from your account page — CT never expires.`;
+                return `<strong>Welcome to Duka Sira!</strong> We've added a one-time <strong>${fmtCT(n.tokens)} CT</strong> welcome gift to your balance. No payment needed.`
+                    + `<br><br><strong>What is CT?</strong> CT (Duka Sira Tokens) is the balance that pays for the app's Duka AI features: extracting and refining a job posting from a link or file, generating a tailored application letter, building your CV with Duka AI, the Duka AI job-fit check, and the Duka AI chat assistant. Every Duka AI action uses a small amount of CT based on how much work it actually takes.`
+                    + `<br><br>Your gift is enough to try these features for free. Once it runs low, you can top up any time from your account page. CT never expires.`;
             }
 
             if (n.type === 'payment_verified') return `Your payment of ${amt} has been verified and added to your account. Please sync your balance. Thank you for using Duka Sira!`;
 
             if (n.type === 'payment_rejected') {
                 if (n.refundEligible) {
-                    return `Your payment of ${amt} was not enough to buy the CT pack you selected (the smallest pack is 65 ETB). No CT were added. You're eligible for a full refund — or you can leave it as a tip below.`;
+                    return `Your payment of ${amt} was not enough to buy the CT pack you selected (the smallest pack is 65 ETB). No CT were added. You're eligible for a full refund, or you can leave it as a tip below.`;
                 }
                 const r = n.reason ? `<br><br><strong>Reason:</strong> ${n.reason}` : '';
                 return `We were unable to verify this payment.${r}`;
             }
 
             if (n.type === 'refund_completed') return `Your refund of ${amt} has been sent to your ${n.bankName || 'account'}. Thank you for your patience!`;
-            if (n.type === 'tip_received')     return `Thank you so much for your generous tip of ${amt} — we really appreciate your support! 🙏`;
+            if (n.type === 'tip_received')     return `Thank you so much for your generous tip of ${amt}. We really appreciate your support! 🙏`;
             if (n.type === 'report_verified')  return `Your payment dispute for ${amt} has been carefully reviewed and verified by our team.` + (n.tokens ? ` ${fmtCT(n.tokens)} CT have been added to your balance.` : '') + excessLine;
             if (n.type === 'report_rejected')  { const r = n.reason ? `<br><br><strong>Reason:</strong> ${n.reason}` : ''; return `After reviewing your payment dispute for ${amt}, our team was unable to verify this transaction.${r}`; }
             if (n.type === 'announcement')     return `<strong>${n.title || 'Announcement'}</strong><br><br>${(n.body || '').replace(/\n/g,'<br>')}`;
 
-            if (n.type === 'letter_payment_received') return `We received your ${amt} payment for a saved letter. We review it soon — check the case icon, your letter will become downloadable once verified. If it's not downloadable within 30 minutes, you can report it from your account page.`;
-            if (n.type === 'letter_payment_verified') return `Your letter payment of ${amt} has been verified — it's now downloadable. Open it from the Letter tab or your case.`;
-            if (n.type === 'letter_payment_rejected') { const r = n.reason ? `<br><br><strong>Reason:</strong> ${n.reason}` : ''; return `We were unable to verify your ${amt} letter payment.${r} The letter stays saved in your case — you can try again.`; }
+            if (n.type === 'letter_payment_received') return `We received your ${amt} payment for a saved letter. We review it soon. Check the case icon, your letter will become downloadable once verified. If it's not downloadable within 30 minutes, you can report it from your account page.`;
+            if (n.type === 'letter_payment_verified') return `Your letter payment of ${amt} has been verified, and it's now downloadable. Open it from the Letter tab or your case.`;
+            if (n.type === 'letter_payment_rejected') { const r = n.reason ? `<br><br><strong>Reason:</strong> ${n.reason}` : ''; return `We were unable to verify your ${amt} letter payment.${r} The letter stays saved in your case. You can try again.`; }
             if (n.type === 'letters_settled_via_tokens') {
                 const stillLocked = Number(n.lettersStillUnpaid || 0);
                 if (n.letterCount > 0 && stillLocked === 0) {
-                    return `We subtracted <strong>${fmtCT(n.ctDeducted)} CT</strong> because you had ${n.letterCount} unpaid letter(s) saved in your case — they're all downloadable now.`;
+                    return `We subtracted <strong>${fmtCT(n.ctDeducted)} CT</strong> because you had ${n.letterCount} unpaid letter(s) saved in your case, and they're all downloadable now.`;
                 } else if (n.letterCount > 0 && stillLocked > 0) {
-                    return `We subtracted <strong>${fmtCT(n.ctDeducted)} CT</strong> and unlocked ${n.letterCount} letter(s) in your case. ${stillLocked} letter(s) are still locked — ${fmtCT(n.ctNeededForNext)} more CT unlocks the next one.`;
+                    return `We subtracted <strong>${fmtCT(n.ctDeducted)} CT</strong> and unlocked ${n.letterCount} letter(s) in your case. ${stillLocked} letter(s) are still locked. ${fmtCT(n.ctNeededForNext)} more CT unlocks the next one.`;
                 }
-                return `We subtracted <strong>${fmtCT(n.ctDeducted)} CT</strong> toward your unpaid letter(s) in your case — it wasn't quite enough to unlock one yet. ${fmtCT(n.ctNeededForNext)} more CT will unlock the next one.`;
+                return `We subtracted <strong>${fmtCT(n.ctDeducted)} CT</strong> toward your unpaid letter(s) in your case. It wasn't quite enough to unlock one yet. ${fmtCT(n.ctNeededForNext)} more CT will unlock the next one.`;
             }
             if (n.type === 'cvs_settled_via_tokens') {
                 if (n.cvCount > 0) {
-                    return `We subtracted <strong>${fmtCT(n.ctDeducted)} CT</strong> — your CV is unlocked and downloadable now.`;
+                    return `We subtracted <strong>${fmtCT(n.ctDeducted)} CT</strong>, and your CV is unlocked and downloadable now.`;
                 }
-                return `We subtracted <strong>${fmtCT(n.ctDeducted)} CT</strong> toward your unpaid CV — it wasn't quite enough to unlock it yet. ${fmtCT(n.ctNeededForNext)} more CT will unlock it.`;
+                return `We subtracted <strong>${fmtCT(n.ctDeducted)} CT</strong> toward your unpaid CV. It wasn't quite enough to unlock it yet. ${fmtCT(n.ctNeededForNext)} more CT will unlock it.`;
             }
             if (n.type === 'letter_partial_credit_refunded') {
-                return `You paid for this letter directly, so the <strong>${fmtCT(n.tokens)} CT</strong> you'd already put toward it wasn't needed — we've added it back to your balance.`;
+                return `You paid for this letter directly, so the <strong>${fmtCT(n.tokens)} CT</strong> you'd already put toward it wasn't needed, so we've added it back to your balance.`;
             }
             if (n.type === 'cv_partial_credit_refunded') {
-                return `You paid for this CV directly, so the <strong>${fmtCT(n.tokens)} CT</strong> you'd already put toward it wasn't needed — we've added it back to your balance.`;
+                return `You paid for this CV directly, so the <strong>${fmtCT(n.tokens)} CT</strong> you'd already put toward it wasn't needed, so we've added it back to your balance.`;
             }
             return '';
         }
@@ -4573,7 +4573,7 @@
         function notifActionButtonsHtml(n) {
             if (n.type !== 'plan_activated' && n.type !== 'payment_rejected') return '';
             const taken = notifActionTaken(n);
-            if (taken === 'refund')  return `<p class="text-xs text-gray-400 mt-2 italic dark:text-gray-500">Refund requested — awaiting processing.</p>`;
+            if (taken === 'refund')  return `<p class="text-xs text-gray-400 mt-2 italic dark:text-gray-500">Refund requested, awaiting processing.</p>`;
             if (taken === 'tip')     return `<p class="text-xs text-amber-500 mt-2 italic">Thank you for your tip! 🙏</p>`;
             if (taken === 'upgrade') return `<p class="text-xs text-emerald-500 mt-2 italic">Plan updated.</p>`;
 
@@ -4640,7 +4640,7 @@
                     showMessage('error', friendlyError(data.error, 'Could not process your tip. Please try again.'));
                 }
             } catch (e) {
-                showMessage('error', 'Network error — could not reach the server. Please check your connection and try again.');
+                showMessage('error', 'Network error. Could not reach the server. Please check your connection and try again.');
             } finally {
                 if (btn) { btn.disabled = false; btn.textContent = 'Yes, leave a tip'; }
             }
@@ -5066,7 +5066,7 @@
                 if (dcStop)  dcStop.classList.add('hidden');
                 if (dcRetry) dcRetry.classList.remove('hidden');
                 var dcLabel = document.getElementById('dc-mergeStepText');
-                if (dcLabel) { dcLabel.style.background='none'; dcLabel.style.webkitTextFillColor=''; dcLabel.style.textFillColor=''; dcLabel.style.color='#ef4444'; dcLabel.textContent='Merge stopped — edit files and retry'; }
+                if (dcLabel) { dcLabel.style.background='none'; dcLabel.style.webkitTextFillColor=''; dcLabel.style.textFillColor=''; dcLabel.style.color='#ef4444'; dcLabel.textContent='Merge stopped, edit files and retry'; }
                 // Desktop left panel: swap to retry state
                 var dlMerging = document.getElementById('dl-merger-merging');
                 var dlRetry   = document.getElementById('dl-merger-retry');
@@ -5556,7 +5556,7 @@
                 const headerEl = missingPanel.querySelector('p');
                 if (headerEl) {
                     const pronoun = missing.length === 1 ? 'it' : 'them';
-                    headerEl.textContent = `Missing: ${missing.map(f=>f.label).join(', ')} — add ${pronoun} here and we'll save for next time.`;
+                    headerEl.textContent = `Missing: ${missing.map(f=>f.label).join(', ')}. Add ${pronoun} here and we'll save for next time.`;
                 }
                 missingPanel.classList.remove('hidden');
                 summaryPanel.classList.add('hidden');
@@ -6000,7 +6000,7 @@
            keeps working; it now just draws the CT balance.) ── */
         function renderPlanDisplays() {
             const pending = (typeof hasPendingPayment !== 'undefined' && hasPendingPayment)
-                ? `<p style="font-size:0.7rem;color:#d97706;margin-top:6px;">⏳ A payment is being reviewed — your CT will be added shortly.</p>` : '';
+                ? `<p style="font-size:0.7rem;color:#d97706;margin-top:6px;">⏳ A payment is being reviewed. Your CT will be added shortly.</p>` : '';
             const html = `
                 <div style="display:flex;align-items:flex-start;justify-content:space-between;">
                     <div>
@@ -6051,7 +6051,7 @@
             }
             if (res && res.status === 402) {
                 if (data && data.code === 'LETTER_CASE_FULL') {
-                    showMessage('error', data.error || 'Your case is full — pay for or top up before generating another letter.');
+                    showMessage('error', data.error || 'Your case is full. Pay for or top up before generating another letter.');
                     openCaseModal();
                 } else {
                     promptTopUp();
@@ -6104,7 +6104,7 @@
         }
 
         function promptTopUp() {
-            showUpgradePrompt('Not enough CT', 'You need more CT to do this. Top up any amount — you only pay for the tokens you actually use.');
+            showUpgradePrompt('Not enough CT', 'You need more CT to do this. Top up any amount. You only pay for the tokens you actually use.');
         }
 
         function showUpgradePrompt(title, message) {
@@ -6118,7 +6118,7 @@
                 document.getElementById('appConfirmNo').onclick  = () => overlay.classList.add('hidden');
                 overlay.classList.remove('hidden');
             } else {
-                showMessage('error', title + ' — ' + message);
+                showMessage('error', title + ': ' + message);
                 setTimeout(() => openUpgradeModal(), 800);
             }
         }
@@ -6220,7 +6220,7 @@
                 if (dcRetry) dcRetry.classList.remove('hidden');
                 // Clear gradient styles and show stopped state in red
                 var dcLabel = document.getElementById('dc-currentStepText');
-                if (dcLabel) { dcLabel.style.background='none'; dcLabel.style.webkitTextFillColor=''; dcLabel.style.textFillColor=''; dcLabel.style.color='#ef4444'; dcLabel.textContent='Generation stopped — edit fields and retry'; }
+                if (dcLabel) { dcLabel.style.background='none'; dcLabel.style.webkitTextFillColor=''; dcLabel.style.textFillColor=''; dcLabel.style.color='#ef4444'; dcLabel.textContent='Generation stopped, edit fields and retry'; }
             } else {
                 // Mobile: swap button, update label, show sidebar
                 document.getElementById('stopBtn').classList.add('hidden');
@@ -6956,7 +6956,7 @@
             if (hasUnsavedNormalLetter) {
                 showLetterLeaveConfirm(
                     'You\'ll lose this letter',
-                    'You haven\'t downloaded it yet — leaving now means it won\'t be kept anywhere.',
+                    'You haven\'t downloaded it yet, leaving now means it won\'t be kept anywhere.',
                     [
                         { label: 'Download', primary: true, onClick: () => downloadLetterAsPdf() },
                         { label: 'Save in my Case', onClick: () => saveNormalLetterToCase() },
@@ -7103,7 +7103,7 @@
             } catch (e) {
                 console.error('Letter preview render failed:', e);
                 if (myToken === letterPreviewRenderToken) {
-                    wrap.innerHTML = '<p class="text-sm text-gray-400 px-6 text-center">Preview unavailable — use Download to view the letter.</p>';
+                    wrap.innerHTML = '<p class="text-sm text-gray-400 px-6 text-center">Preview unavailable. Use Download to view the letter.</p>';
                 }
             }
         }
@@ -7520,7 +7520,7 @@
                         const headerEl = missingPanel.querySelector('p');
                         if (headerEl) {
                             const existing = headerEl.textContent;
-                            if (!existing.includes('CV')) headerEl.textContent = 'Missing: CV (upload below)' + (existing.includes('Missing:') ? existing.replace('Missing:','').trim() ? ', ' + existing.replace('Missing:','').trim() : '' : '') + ' — add them here and we\'ll save for next time.';
+                            if (!existing.includes('CV')) headerEl.textContent = 'Missing: CV (upload below)' + (existing.includes('Missing:') ? existing.replace('Missing:','').trim() ? ', ' + existing.replace('Missing:','').trim() : '' : '') + '. Add them here and we\'ll save for next time.';
                         }
                     }
                     showMessage('error', 'Please upload your CV in the field above.');
@@ -7803,7 +7803,7 @@
             document.getElementById('payMethodChoice').classList.add('hidden');
             ['payMethodTelebirr','payMethodCBE'].forEach(id => document.getElementById(id).classList.add('hidden'));
             const _pk = TOPUP_PACKS.find(p => p.id === _pendingPlanChoice);
-            const planLbl = _pendingLetterId ? `Letter download — send ${_letterPriceBirr} ETB` : _pendingCvId ? `CV download — send ${_cvPriceBirr} ETB` : (_pk ? `${_pk.label} — send ${_pk.price} ETB` : '—');
+            const planLbl = _pendingLetterId ? `Letter download: send ${_letterPriceBirr} ETB` : _pendingCvId ? `CV download: send ${_cvPriceBirr} ETB` : (_pk ? `${_pk.label}: send ${_pk.price} ETB` : '—');
             if (method === 'telebirr') {
                 document.getElementById('payMethodTelebirr').classList.remove('hidden');
                 document.getElementById('telebirrPlanChoiceLabel').textContent = planLbl;
@@ -7932,7 +7932,7 @@
                 telebirr: 'Telebirr top-ups are only accepted from Telebirr to Telebirr. Cross-platform payments (from CBE or other banks) are not accepted. We are not responsible for payments made incorrectly.'
             };
             const titles = { cbe: 'Bank Transfer (CBE)', telebirr: 'Telebirr' };
-            document.getElementById('disclaimerTitle').textContent = 'Payment Notice — ' + (titles[method] || method);
+            document.getElementById('disclaimerTitle').textContent = 'Payment Notice: ' + (titles[method] || method);
             document.getElementById('disclaimerMsg').textContent = msgs[method] || '';
             document.getElementById('disclaimerCheck1').checked = false;
             document.getElementById('disclaimerCheck2').checked = false;
@@ -8019,10 +8019,10 @@
                 if (_pmtRes.ok && _pmtData.success) {
                     if (letterIdForThisPayment) {
                         refreshLetterCase();
-                        showMessage('success', _pmtData.message || 'We received your payment. We review it soon — check the case icon, your letter will become downloadable once verified.');
+                        showMessage('success', _pmtData.message || 'We received your payment. We review it soon. Check the case icon, your letter will become downloadable once verified.');
                     } else if (cvIdForThisPayment) {
                         refreshLetterCase();
-                        showMessage('success', _pmtData.message || 'We received your payment. We review it soon — check the case icon, your CV will become downloadable once verified.');
+                        showMessage('success', _pmtData.message || 'We received your payment. We review it soon. Check the case icon, your CV will become downloadable once verified.');
                     } else {
                         hasPendingPayment = true;
                         renderBalanceDisplays();
@@ -8191,7 +8191,7 @@
                 renderLetterTemplateStrip();
                 updateLetterPreview();
                 updateSaveToCaseButtonsVisibility();
-                showMessage('success', 'Editing your saved letter — Download works as usual; tap Save Changes only if you switch templates.');
+                showMessage('success', 'Editing your saved letter. Download works as usual; tap Save Changes only if you switch templates.');
             } catch (e) { hideLoadingOverlay(); showMessage('error', 'Network error. Please try again.'); }
         }
 
@@ -8333,7 +8333,7 @@
                 hideLoadingOverlay();
                 if (!res.ok || !data.success) {
                     showMessage('error', friendlyError(data.error, data.full
-                        ? 'Your case is full — you can still download this letter, just not save it.'
+                        ? 'Your case is full. You can still download this letter, just not save it.'
                         : 'Could not save this letter.'));
                     return false;
                 }
@@ -8447,8 +8447,8 @@
                 }
                 let actionHtml;
                 if (c.hasPendingPayment) {
-                    actionHtml = `<p style="font-size:0.72rem;color:#92400e;margin-top:6px;">Payment under review — we'll notify you once it's verified.</p>` +
-                        (c.pendingCanReport ? `<button onclick="reportCvPayment('${c.cvId}')" style="margin-top:6px;font-size:0.72rem;font-weight:700;color:#b45309;text-decoration:underline;background:none;border:none;cursor:pointer;padding:0;">Report — not resolved after 30 min</button>` : '');
+                    actionHtml = `<p style="font-size:0.72rem;color:#92400e;margin-top:6px;">Payment under review. We'll notify you once it's verified.</p>` +
+                        (c.pendingCanReport ? `<button onclick="reportCvPayment('${c.cvId}')" style="margin-top:6px;font-size:0.72rem;font-weight:700;color:#b45309;text-decoration:underline;background:none;border:none;cursor:pointer;padding:0;">Report: not resolved after 30 min</button>` : '');
                 } else {
                     // Explicitly labeled with this CV's own price (not a
                     // generic "Download") so it can never be mistaken for a
@@ -8493,8 +8493,8 @@
                 }
                 let actionHtml;
                 if (l.hasPendingPayment) {
-                    actionHtml = `<p style="font-size:0.72rem;color:#92400e;margin-top:6px;">Payment under review — we'll notify you once it's verified.</p>` +
-                        (l.pendingCanReport ? `<button onclick="reportLetterPayment('${l.letterId}')" style="margin-top:6px;font-size:0.72rem;font-weight:700;color:#b45309;text-decoration:underline;background:none;border:none;cursor:pointer;padding:0;">Report — not resolved after 30 min</button>` : '');
+                    actionHtml = `<p style="font-size:0.72rem;color:#92400e;margin-top:6px;">Payment under review. We'll notify you once it's verified.</p>` +
+                        (l.pendingCanReport ? `<button onclick="reportLetterPayment('${l.letterId}')" style="margin-top:6px;font-size:0.72rem;font-weight:700;color:#b45309;text-decoration:underline;background:none;border:none;cursor:pointer;padding:0;">Report: not resolved after 30 min</button>` : '');
                 } else {
                     // Download here doesn't actually download — it's unpaid, so
                     // it opens the same Pay-this-letter / Packages prompt as
@@ -8514,7 +8514,7 @@
         }
 
         async function removeCaseCv(cvId) {
-            if (!confirm('Remove this CV from your case? This only removes it here — it won\'t affect your tokens or any payment you made.')) return;
+            if (!confirm('Remove this CV from your case? This only removes it here. It won\'t affect your tokens or any payment you made.')) return;
             try {
                 const res = await fetch('/.netlify/functions/manage-cv-documents', {
                     method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -8595,7 +8595,7 @@
                     body: JSON.stringify({ userId, sessionToken: getPw(), pendingId: cv.pendingId })
                 });
                 const data = await res.json();
-                if (res.ok && data.success) { showMessage('success', data.message || 'Reported — our team will review it.'); refreshLetterCase(); }
+                if (res.ok && data.success) { showMessage('success', data.message || 'Reported. Our team will review it.'); refreshLetterCase(); }
                 else { showMessage('error', friendlyError(data.error, 'Could not submit report.')); }
             } catch (e) { showMessage('error', 'Network error. Please try again.'); }
         }
@@ -8609,7 +8609,7 @@
             setLetterSavedTab('single');
             const msgEl = document.getElementById('letterSavedModalMsg');
             if (msgEl) {
-                msgEl.textContent = customMessage || `Don't worry, your CV is saved! You can pay ${_cvPriceBirr} birr to download it, or pay once in a package to use it for future CVs and letters too — it's discounted and helps you in the future.`;
+                msgEl.textContent = customMessage || `Don't worry, your CV is saved! You can pay ${_cvPriceBirr} birr to download it, or pay once in a package to use it for future CVs and letters too, which is discounted and helps you in the future.`;
             }
             document.getElementById('letterSavedModal').classList.remove('hidden');
             document.getElementById('letterSavedModal').style.zIndex = '10050';
@@ -8658,7 +8658,7 @@
         }
 
         async function removeCaseLetter(letterId) {
-            if (!confirm('Remove this letter from your case? This only removes it here — it won\'t affect your tokens or any payment you made.')) return;
+            if (!confirm('Remove this letter from your case? This only removes it here. It won\'t affect your tokens or any payment you made.')) return;
             try {
                 const res = await fetch('/.netlify/functions/manage-letters', {
                     method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -8693,7 +8693,7 @@
                     body: JSON.stringify({ userId, sessionToken: getPw(), pendingId: letter.pendingId })
                 });
                 const data = await res.json();
-                if (res.ok && data.success) { showMessage('success', data.message || 'Reported — our team will review it.'); refreshLetterCase(); }
+                if (res.ok && data.success) { showMessage('success', data.message || 'Reported. Our team will review it.'); refreshLetterCase(); }
                 else { showMessage('error', friendlyError(data.error, 'Could not submit report.')); }
             } catch (e) { showMessage('error', 'Network error. Please try again.'); }
         }
@@ -8708,7 +8708,7 @@
             setLetterSavedTab('single');
             const msgEl = document.getElementById('letterSavedModalMsg');
             if (msgEl) {
-                msgEl.textContent = customMessage || `Don't worry, your letter is saved! You can pay ${_letterPriceBirr} birr to download it, or pay once in a package to use it for future letter generations too — it's discounted and helps you in the future.`;
+                msgEl.textContent = customMessage || `Don't worry, your letter is saved! You can pay ${_letterPriceBirr} birr to download it, or pay once in a package to use it for future letter generations too, which is discounted and helps you in the future.`;
             }
             document.getElementById('letterSavedModal').classList.remove('hidden');
             // This popup must float above the case modal too — e.g. when
@@ -8736,7 +8736,7 @@
             const priceLine = document.getElementById('lsSingleTabPriceLine');
             if (priceLine) priceLine.innerHTML = `Pay a flat <strong>${price} ETB</strong> and this one ${noun} becomes downloadable once verified.`;
             const continueBtn = document.getElementById('lsSingleTabContinueBtn');
-            if (continueBtn) continueBtn.textContent = `Continue — ${price} ETB`;
+            if (continueBtn) continueBtn.textContent = `Continue: ${price} ETB`;
         }
         function setLetterSavedTab(tab) {
             const single = document.getElementById('lsSingleTab');
@@ -8770,7 +8770,7 @@
             }).join('');
             const btn = document.getElementById('lsPackPayBtn');
             const pk = TOPUP_PACKS.find(p => p.id === _lsPackId);
-            if (pk) { btn.disabled = false; btn.style.background = '#111318'; btn.style.color = '#fff'; btn.style.opacity = '1'; btn.style.cursor = 'pointer'; btn.textContent = `Pay ${pk.price} ETB — get ${pk.label}`; }
+            if (pk) { btn.disabled = false; btn.style.background = '#111318'; btn.style.color = '#fff'; btn.style.opacity = '1'; btn.style.cursor = 'pointer'; btn.textContent = `Pay ${pk.price} ETB: get ${pk.label}`; }
             else { btn.disabled = true; btn.style.background = ''; btn.style.color = ''; btn.style.opacity = '0.6'; btn.style.cursor = 'not-allowed'; btn.textContent = 'Select a package'; }
         }
         function proceedLetterSingle() {
@@ -9086,13 +9086,13 @@
             </div>
             <button onclick="closeFitCvUploadModal()" class="text-gray-400 hover:text-gray-600 text-2xl leading-none dark:text-gray-500">&times;</button>
         </div>
-        <p class="text-sm text-gray-500 mb-4 dark:text-gray-400">We compare your CV against this job's requirements — add one here and we'll save it to your profile for next time too.</p>
+        <p class="text-sm text-gray-500 mb-4 dark:text-gray-400">We compare your CV against this job's requirements. Add one here and we'll save it to your profile for next time too.</p>
 
         <div id="fcvDrop" onclick="document.getElementById('fcvFileInput').click()"
              class="border-2 border-dashed border-gray-300 rounded-xl p-5 text-center cursor-pointer hover:border-indigo-400 hover:bg-indigo-50/50 transition-colors dark:border-gray-600">
             <svg class="w-7 h-7 text-gray-400 mx-auto mb-2 dark:text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
             <p id="fcvDropLabel" class="text-sm font-semibold text-gray-600 dark:text-gray-300">Tap to upload your CV</p>
-            <p id="fcvDropSub" class="text-xs text-gray-400 mt-1 dark:text-gray-500">PDF, Word, or image — up to 6 MB</p>
+            <p id="fcvDropSub" class="text-xs text-gray-400 mt-1 dark:text-gray-500">PDF, Word, or image, up to 6 MB</p>
         </div>
         <input type="file" id="fcvFileInput" accept="application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/*" class="hidden" onchange="handleFitCvUpload(event)">
         <p class="text-xs text-gray-500 mt-2 text-center dark:text-gray-400">No CV yet? <button type="button" onclick="closeFitCvUploadModal();switchTab('cv')" class="text-indigo-600 font-semibold underline">Build one with AI</button></p>
@@ -9160,7 +9160,7 @@
             <h3 class="text-base font-bold text-gray-800 dark:text-gray-100">How to apply</h3>
             <button onclick="closeApplyMethodsModal()" class="text-gray-400 hover:text-gray-600 text-2xl leading-none dark:text-gray-500">&times;</button>
         </div>
-        <p class="text-sm text-gray-500 mb-4 dark:text-gray-400">We recommend generating your application letter first — it's important for almost all applications, and takes one click.</p>
+        <p class="text-sm text-gray-500 mb-4 dark:text-gray-400">We recommend generating your application letter first. It's important for almost all applications, and takes one click.</p>
         <div id="applyMethodsList" class="space-y-2 mb-4"></div>
         <button onclick="generateLetterFromApplyDialog()" class="w-full bg-indigo-500 text-white py-2.5 rounded-full text-sm font-semibold hover:bg-indigo-600 transition-colors">Generate Letter</button>
     </div>
@@ -9869,7 +9869,7 @@
                             </div>
                             <div class="text-center">
                                 <p class="font-semibold text-gray-800 dark:text-gray-100">cvcase_merged.pdf</p>
-                                <p class="text-xs text-gray-400 mt-0.5 dark:text-gray-500">Merged PDF — ready to download</p>
+                                <p class="text-xs text-gray-400 mt-0.5 dark:text-gray-500">Merged PDF: ready to download</p>
                             </div>
                             <button onclick="downloadMergedPdf()" class="flex items-center gap-2 bg-emerald-500 text-white py-2.5 px-8 rounded-full font-semibold hover:bg-emerald-600 transition shadow-md">
                                 <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
@@ -9913,7 +9913,7 @@
                             </div>
                             <div class="text-center">
                                 <p id="dc-letterFilename" class="font-semibold text-gray-800 dark:text-gray-100">Letter.pdf</p>
-                                <p class="text-xs text-gray-400 mt-0.5 dark:text-gray-500">Application Letter — ready</p>
+                                <p class="text-xs text-gray-400 mt-0.5 dark:text-gray-500">Application Letter: ready</p>
                             </div>
                             <div class="flex gap-3">
                                 <button onclick="downloadLetterAsPdf()" class="flex items-center gap-1.5 bg-indigo-500 text-white py-2 px-5 rounded-full font-semibold hover:bg-indigo-600 transition shadow-sm text-sm">
@@ -10046,7 +10046,7 @@
                 <span class="bg-amber-100 text-amber-600 text-xs font-bold px-3 py-1 rounded-full mb-3">Coming Soon</span>
                 <h2 class="text-xl font-bold text-gray-800 mb-2 dark:text-gray-100">CV Builder</h2>
                 <p class="text-sm text-gray-500 dark:text-gray-400">Build a professional CV tailored to your experience. This feature is under development and will be available soon.</p>
-                <p class="text-sm text-gray-500 mt-3 dark:text-gray-400">In the meantime, we recommend getting a professional CV made by our team on Telegram — <a href="https://t.me/yilak_abay" target="_blank" rel="noopener" class="text-indigo-600 underline font-semibold">click here</a> to contact us. You can also browse ready-made templates on our template channel — <a href="https://t.me/cvcase_et" target="_blank" rel="noopener" class="text-indigo-600 underline font-semibold">click here</a>.</p>
+                <p class="text-sm text-gray-500 mt-3 dark:text-gray-400">In the meantime, we recommend getting a professional CV made by our team on Telegram: <a href="https://t.me/yilak_abay" target="_blank" rel="noopener" class="text-indigo-600 underline font-semibold">click here</a> to contact us. You can also browse ready-made templates on our template channel: <a href="https://t.me/cvcase_et" target="_blank" rel="noopener" class="text-indigo-600 underline font-semibold">click here</a>.</p>
             </div>
         </div>
 
@@ -10059,7 +10059,7 @@
                 <div id="findjob-search-alljobs" class="space-y-2">
                     <div class="relative">
                         <svg class="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 dark:text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
-                        <input type="text" id="allJobsSearchInput" oninput="filterAllJobs()" placeholder="Search jobs — e.g. marketing manager"
+                        <input type="text" id="allJobsSearchInput" oninput="filterAllJobs()" placeholder="Search jobs, e.g. marketing manager"
                             class="w-full pl-9 pr-3 py-2 rounded-full border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300 bg-gray-50 dark:bg-gray-800 dark:border-gray-700">
                     </div>
                     <div class="flex gap-1.5 overflow-x-auto" id="allJobsDateFilterBar">
@@ -10072,7 +10072,7 @@
                 <div id="findjob-search-smartfinder" class="hidden space-y-2">
                     <div class="relative">
                         <svg class="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 dark:text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
-                        <input type="text" id="smartFinderSearchInput" oninput="filterSmartFinderResults()" placeholder="Search matches — e.g. marketing manager"
+                        <input type="text" id="smartFinderSearchInput" oninput="filterSmartFinderResults()" placeholder="Search matches, e.g. marketing manager"
                             class="w-full pl-9 pr-3 py-2 rounded-full border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300 bg-gray-50 dark:bg-gray-800 dark:border-gray-700">
                     </div>
                     <div class="flex gap-1.5 overflow-x-auto" id="smartFinderDateFilterBar">
@@ -10174,7 +10174,7 @@
                                 class="border-2 border-dashed border-gray-300 rounded-xl p-5 text-center cursor-pointer hover:border-indigo-400 hover:bg-indigo-50/50 transition-colors dark:border-gray-600">
                                 <svg class="w-7 h-7 text-gray-400 mx-auto mb-2 dark:text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
                                 <p id="pdfDropLabel" class="text-sm font-semibold text-gray-600 dark:text-gray-300">Tap to upload PDFs to merge</p>
-                                <p class="text-xs text-gray-400 mt-1 dark:text-gray-500">Select multiple PDFs — they'll be merged in the order shown below</p>
+                                <p class="text-xs text-gray-400 mt-1 dark:text-gray-500">Select multiple PDFs. They'll be merged in the order shown below</p>
                             </div>
                             <div id="pdfFilesList" class="mt-2 space-y-2"></div>
                         </div>
@@ -10220,7 +10220,7 @@
                                 </div>
                                 <div class="flex-1 min-w-0">
                                     <p class="text-sm font-semibold text-gray-800 truncate dark:text-gray-100">cvcase_merged.pdf</p>
-                                    <p class="text-xs text-gray-400 dark:text-gray-500">Merged PDF — ready</p>
+                                    <p class="text-xs text-gray-400 dark:text-gray-500">Merged PDF: ready</p>
                                 </div>
                             </div>
                             <button id="downloadPdfBtn" onclick="downloadMergedPdf()" class="w-full bg-emerald-500 text-white py-2 px-4 rounded-full font-semibold hover:bg-emerald-600 transition-colors shadow-md flex items-center justify-center gap-2">
@@ -10248,7 +10248,7 @@
 
                     <!-- Missing profile info — shown only when stored info is incomplete -->
                     <div id="letterMissingInfoPanel" class="hidden mb-4 bg-amber-50 border border-amber-100 rounded-xl p-3">
-                        <p class="text-xs font-semibold text-amber-700 mb-2">A few profile details are missing — add them here and we'll save them for next time.</p>
+                        <p class="text-xs font-semibold text-amber-700 mb-2">A few profile details are missing. Add them here and we'll save them for next time.</p>
                         <div id="letterMissingFields" class="space-y-2"></div>
                     </div>
 
@@ -10278,7 +10278,7 @@
                                 class="border-2 border-dashed border-gray-300 rounded-xl p-5 text-center cursor-pointer hover:border-indigo-400 hover:bg-indigo-50/50 transition-colors dark:border-gray-600">
                                 <svg class="w-7 h-7 text-gray-400 mx-auto mb-2 dark:text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
                                 <p id="cvDropLabel" class="text-sm font-semibold text-gray-600 dark:text-gray-300">Tap to upload your CV</p>
-                                <p class="text-xs text-gray-400 mt-1 dark:text-gray-500">PDF, Word, or image — up to 6 MB</p>
+                                <p class="text-xs text-gray-400 mt-1 dark:text-gray-500">PDF, Word, or image, up to 6 MB</p>
                             </div>
                             <div id="cvFilesList" class="hidden mt-2 space-y-2"></div>
                             <p class="text-xs text-gray-500 mt-2 text-center dark:text-gray-400">No CV yet? <button type="button" onclick="switchTab('cv')" class="text-indigo-600 font-semibold underline">Build one with AI</button></p>
@@ -10384,7 +10384,7 @@
                                 </div>
                                 <div class="flex-1 min-w-0">
                                     <p id="letterFilename" class="text-sm font-semibold text-gray-800 truncate dark:text-gray-100">Letter.pdf</p>
-                                    <p class="text-xs text-gray-400 dark:text-gray-500">Application Letter — ready</p>
+                                    <p class="text-xs text-gray-400 dark:text-gray-500">Application Letter: ready</p>
                                 </div>
                             </div>
                             <div class="flex gap-1.5 flex-nowrap">
@@ -11250,7 +11250,7 @@ document.addEventListener('DOMContentLoaded', function() {
             <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 text-orange-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>
         </div>
         <h3 class="text-lg font-bold text-gray-800 mb-2 dark:text-gray-100">We're on it</h3>
-        <p class="text-sm text-gray-600 mb-5 dark:text-gray-300">We are unable to complete your request at the moment. We are working on it — please try again later.</p>
+        <p class="text-sm text-gray-600 mb-5 dark:text-gray-300">We are unable to complete your request at the moment. We are working on it, please try again later.</p>
         <button onclick="closeSystemErrorPopup()" class="w-full bg-indigo-500 text-white py-2 px-4 rounded-full font-semibold hover:bg-indigo-600 transition-colors">OK</button>
     </div>
 </div>
@@ -11293,7 +11293,7 @@ document.addEventListener('DOMContentLoaded', function() {
             <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 text-indigo-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07 19.5 19.5 0 01-6-6 19.79 19.79 0 01-3.07-8.67A2 2 0 014.11 2h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L8.09 9.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 16.92z"/></svg>
         </div>
         <h3 class="text-lg font-bold text-gray-800 mb-2 dark:text-gray-100">Connect your Telegram first</h3>
-        <p class="text-sm text-gray-600 mb-5 dark:text-gray-300">To send files here, open the Duka Sira Bot chat and tap <b>Share phone number</b> once — this links your account so files can be delivered to you.</p>
+        <p class="text-sm text-gray-600 mb-5 dark:text-gray-300">To send files here, open the Duka Sira Bot chat and tap <b>Share phone number</b> once. This links your account so files can be delivered to you.</p>
         <button onclick="openCvcaseBotFromModal()" class="w-full bg-indigo-500 text-white py-2 px-4 rounded-full font-semibold hover:bg-indigo-600 transition-colors">Open Duka Sira Bot</button>
     </div>
 </div>
@@ -11329,8 +11329,8 @@ document.addEventListener('DOMContentLoaded', function() {
             <p class="text-white text-2xl font-extrabold mt-1" id="welcomeBonusAmount">100,000 CT</p>
         </div>
         <div class="p-5">
-            <p class="text-sm text-gray-600 dark:text-gray-300">We've added a one-time <strong>welcome gift</strong> to your balance — no payment needed.</p>
-            <p class="text-xs text-gray-500 dark:text-gray-400 mt-3">CT (Duka Sira Tokens) pay for the app's Duka AI features: extracting and refining job postings, generating application letters, building your CV with Duka AI, the job-fit check, and Duka AI chat. Spend it on any of them — your gift never expires.</p>
+            <p class="text-sm text-gray-600 dark:text-gray-300">We've added a one-time <strong>welcome gift</strong> to your balance. No payment needed.</p>
+            <p class="text-xs text-gray-500 dark:text-gray-400 mt-3">CT (Duka Sira Tokens) pay for the app's Duka AI features: extracting and refining job postings, generating application letters, building your CV with Duka AI, the job-fit check, and Duka AI chat. Spend it on any of them. Your gift never expires.</p>
             <button onclick="closeWelcomeBonusModal()" class="w-full mt-5 py-3 rounded-full font-bold text-sm text-white transition-all" style="background:linear-gradient(135deg,#f59e0b,#ec4899);">Awesome, let's go!</button>
         </div>
     </div>
@@ -11369,7 +11369,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 <h2 class="text-white font-bold text-base flex items-center gap-1.5"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/><path d="M2 13h20"/></svg> <span id="letterSavedModalTitle">Your letter is saved</span></h2>
                 <button onclick="closeLetterSavedModal()" class="text-white text-lg w-7 h-7 flex items-center justify-center rounded-full hover:bg-white hover:bg-opacity-20">✕</button>
             </div>
-            <p id="letterSavedModalMsg" style="color:rgba(255,255,255,0.78);font-size:0.78rem;line-height:1.4;">Don't worry, your letter is saved! You can pay 5 birr to download it, or pay once in a package to use it for future letter generations too — it's discounted and helps you in the future.</p>
+            <p id="letterSavedModalMsg" style="color:rgba(255,255,255,0.78);font-size:0.78rem;line-height:1.4;">Don't worry, your letter is saved! You can pay 5 birr to download it, or pay once in a package to use it for future letter generations too, which is discounted and helps you in the future.</p>
         </div>
         <div class="p-4 flex flex-col gap-3" style="overflow-y:auto;">
             <div class="flex gap-2">
@@ -11378,10 +11378,10 @@ document.addEventListener('DOMContentLoaded', function() {
             </div>
             <div id="lsSingleTab" class="flex flex-col gap-2">
                 <p id="lsSingleTabPriceLine" class="text-xs text-gray-500 dark:text-gray-400">Pay a flat <strong>5 ETB</strong> and this one letter becomes downloadable once verified.</p>
-                <button id="lsSingleTabContinueBtn" onclick="proceedLetterSingle()" class="w-full py-3 rounded-full font-bold text-sm text-white cursor-pointer transition-all bg-indigo-600">Continue — 5 ETB</button>
+                <button id="lsSingleTabContinueBtn" onclick="proceedLetterSingle()" class="w-full py-3 rounded-full font-bold text-sm text-white cursor-pointer transition-all bg-indigo-600">Continue: 5 ETB</button>
             </div>
             <div id="lsPackTab" class="hidden flex-col gap-2.5">
-                <p class="text-xs text-gray-500 dark:text-gray-400">Buying any CT package also unlocks every letter currently saved in your case — discounted, and useful for future letters and other features too.</p>
+                <p class="text-xs text-gray-500 dark:text-gray-400">Buying any CT package also unlocks every letter currently saved in your case, discounted, and useful for future letters and other features too.</p>
                 <div id="lsPackTabs" class="flex gap-2"></div>
                 <div id="lsPackList" class="flex flex-col gap-2.5"></div>
                 <button id="lsPackPayBtn" onclick="proceedLetterPackage()" disabled class="w-full py-3 rounded-full font-bold text-sm bg-gray-200 text-gray-400 cursor-not-allowed transition-all dark:bg-gray-700 dark:text-gray-500">Select a package</button>
@@ -11394,7 +11394,7 @@ document.addEventListener('DOMContentLoaded', function() {
 <!-- ── Letter page "back with unsaved changes" confirm ───────────────── -->
 <div id="letterLeaveConfirmModal" class="hidden fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center z-[9997] px-4">
     <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden dark:bg-gray-900 p-5">
-        <h2 id="letterLeaveConfirmTitle" class="font-bold text-base text-gray-800 dark:text-gray-100 mb-1.5">Wait —</h2>
+        <h2 id="letterLeaveConfirmTitle" class="font-bold text-base text-gray-800 dark:text-gray-100 mb-1.5">Wait</h2>
         <p id="letterLeaveConfirmMsg" class="text-xs text-gray-500 dark:text-gray-400 mb-4"></p>
         <div id="letterLeaveConfirmButtons" class="flex flex-col gap-2"></div>
     </div>
@@ -11408,7 +11408,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 <h2 class="text-white font-bold text-base">Top Up CT</h2>
                 <button onclick="closeUpgradeModal()" class="text-white text-lg w-7 h-7 flex items-center justify-center rounded-full hover:bg-white hover:bg-opacity-20">✕</button>
             </div>
-            <p style="color:rgba(255,255,255,0.65);font-size:0.75rem;line-height:1.35;">Pay as you go. 1 CT = 1 AI token — every letter, job search and CV chat only uses the CT it actually needs.</p>
+            <p style="color:rgba(255,255,255,0.65);font-size:0.75rem;line-height:1.35;">Pay as you go. 1 CT = 1 AI token: every letter, job search and CV chat only uses the CT it actually needs.</p>
         </div>
         <div class="p-4 flex flex-col gap-3" style="overflow-y:auto;">
             <div id="topupTabs" class="flex gap-2"></div>
@@ -11454,7 +11454,7 @@ function renderTopupModal() {
     if (pk) {
         btn.disabled = false;
         btn.className = 'w-full py-3 rounded-full font-bold text-sm text-white cursor-pointer transition-all bg-indigo-600';
-        btn.textContent = 'Pay ' + pk.price + ' ETB — get ' + pk.label;
+        btn.textContent = 'Pay ' + pk.price + ' ETB: get ' + pk.label;
     } else {
         btn.disabled = true;
         btn.className = 'w-full py-3 rounded-full font-bold text-sm bg-gray-200 text-gray-400 cursor-not-allowed transition-all dark:bg-gray-700 dark:text-gray-500';
