@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Request a CV: Duka Sira</title>
+<meta name="description" content="Tell us about yourself and we'll put together your CV for you.">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+<link rel="icon" type="image/svg+xml" href="/assets/brand/icon.svg">
+<link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png">
+<style>
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+  :root{
+    --ink:#111318; --ink-dark:#0C0D11;
+    --border:#e5e7eb; --text:#1f2124; --text-2:#55585e; --text-3:#8b8e94;
+    --bg:#faf9f7; --card:#fff;
+    --mint:#10B981; --mint-bg:rgba(16,185,129,0.08);
+  }
+  html{scroll-behavior:smooth;}
+  body{font-family:'Inter',sans-serif;color:var(--text);background:var(--bg);min-height:100vh;}
+
+  header{padding:20px 24px;text-align:center;border-bottom:1px solid var(--border);}
+  .logo{font-family:'Plus Jakarta Sans',sans-serif;font-weight:800;font-size:1.15rem;color:var(--text);text-decoration:none;}
+
+  main{max-width:560px;margin:0 auto;padding:36px 20px 64px;}
+  .intro h1{
+    font-family:'Plus Jakarta Sans',sans-serif;font-weight:700;font-size:clamp(1.5rem,5vw,1.9rem);
+    letter-spacing:-0.02em;line-height:1.2;margin-bottom:10px;
+  }
+  .intro p{color:var(--text-2);font-size:0.95rem;line-height:1.55;margin-bottom:28px;}
+
+  form{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:24px;}
+  .field{margin-bottom:18px;}
+  .field label{
+    display:block;font-weight:600;font-size:0.85rem;margin-bottom:6px;color:var(--text);
+  }
+  .field .hint{font-weight:400;color:var(--text-3);font-size:0.78rem;}
+  .field input[type=text],.field input[type=tel],.field input[type=email],.field textarea,.field select{
+    width:100%;padding:11px 12px;border:1px solid var(--border);border-radius:9px;
+    font-family:inherit;font-size:0.92rem;color:var(--text);background:#fff;
+  }
+  .field input:focus,.field textarea:focus,.field select:focus{outline:2px solid var(--ink);outline-offset:1px;}
+  .field textarea{resize:vertical;min-height:90px;}
+  .file-drop{
+    border:1.5px dashed var(--border);border-radius:9px;padding:16px;text-align:center;
+    font-size:0.85rem;color:var(--text-2);cursor:pointer;transition:border-color .15s,background .15s;
+  }
+  .file-drop:hover{border-color:var(--ink);background:#fafafa;}
+  .file-drop input{display:none;}
+  .file-drop .picked{margin-top:6px;font-weight:600;color:var(--ink);font-size:0.82rem;}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+  @media(max-width:480px){.row2{grid-template-columns:1fr;}}
+
+  .submit-btn{
+    width:100%;padding:13px;background:var(--ink);color:#fff;font-family:'Plus Jakarta Sans',sans-serif;
+    font-weight:700;font-size:0.95rem;border:none;border-radius:10px;cursor:pointer;transition:background .15s;
+  }
+  .submit-btn:hover{background:var(--ink-dark);}
+  .submit-btn:disabled{opacity:0.6;cursor:not-allowed;}
+
+  .error-box{
+    background:#FEF2F2;color:#B91C1C;border:1px solid #FECACA;border-radius:9px;
+    padding:10px 12px;font-size:0.85rem;margin-bottom:16px;display:none;
+  }
+
+  .success{
+    background:var(--card);border:1px solid var(--border);border-radius:16px;padding:32px 24px;text-align:center;
+  }
+  .success .tick{width:48px;height:48px;margin:0 auto 14px;}
+  .success h2{font-family:'Plus Jakarta Sans',sans-serif;font-weight:700;font-size:1.3rem;margin-bottom:8px;}
+  .success p{color:var(--text-2);font-size:0.92rem;line-height:1.55;}
+
+  footer{text-align:center;padding:24px;color:var(--text-3);font-size:0.78rem;}
+</style>
+</head>
+<body>
+
+<header>
+  <span class="logo">Duka Sira</span>
+</header>
+
+<main>
+
+  <div id="formView">
+    <div class="intro">
+      <h1>Let us build your CV</h1>
+      <p>Fill in your details below and send them to us. No account needed. We'll receive your request right away and get back to you with your finished CV.</p>
+    </div>
+
+    <div class="error-box" id="errorBox"></div>
+
+    <form id="cvRequestForm">
+      <div class="field">
+        <label for="fullName">Full name</label>
+        <input type="text" id="fullName" name="fullName" required autocomplete="name">
+      </div>
+
+      <div class="row2">
+        <div class="field">
+          <label for="phone">Phone number</label>
+          <input type="tel" id="phone" name="phone" required autocomplete="tel" placeholder="09xxxxxxxx">
+        </div>
+        <div class="field">
+          <label for="email">Email <span class="hint">(optional)</span></label>
+          <input type="email" id="email" name="email" autocomplete="email">
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="targetRole">What job or field is this CV for?</label>
+        <input type="text" id="targetRole" name="targetRole" placeholder="e.g. Accountant, Sales, Nurse" required>
+      </div>
+
+      <div class="field">
+        <label for="background">Your background <span class="hint">(education, work experience, skills, anything you'd put on a CV)</span></label>
+        <textarea id="background" name="background" required placeholder="Tell us about your education, work history, and skills..."></textarea>
+      </div>
+
+      <div class="field">
+        <label for="notes">Anything else we should know? <span class="hint">(optional)</span></label>
+        <textarea id="notes" name="notes" placeholder="Deadlines, formatting preferences, languages, etc."></textarea>
+      </div>
+
+      <div class="field">
+        <label>Attach a file <span class="hint">(old CV, photo, certificate — optional, PDF, Word, or image, up to 6 MB)</span></label>
+        <div class="file-drop" id="fileDrop">
+          <span id="fileDropLabel">Tap to choose a file</span>
+          <input type="file" id="fileInput" accept=".pdf,.doc,.docx,image/*">
+          <div class="picked" id="filePicked" style="display:none;"></div>
+        </div>
+      </div>
+
+      <button type="submit" class="submit-btn" id="submitBtn">Send to us</button>
+    </form>
+  </div>
+
+  <div class="success" id="successView" style="display:none;">
+    <svg class="tick" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5"/></svg>
+    <h2>Got it, thank you!</h2>
+    <p>Your request has been sent to us. We'll be in touch on the phone number you gave us once your CV is ready.</p>
+  </div>
+
+</main>
+
+<footer>Duka Sira</footer>
+
+<script>
+(function(){
+  const form       = document.getElementById('cvRequestForm');
+  const errorBox    = document.getElementById('errorBox');
+  const submitBtn   = document.getElementById('submitBtn');
+  const fileDrop    = document.getElementById('fileDrop');
+  const fileInput   = document.getElementById('fileInput');
+  const fileDropLabel = document.getElementById('fileDropLabel');
+  const filePicked  = document.getElementById('filePicked');
+
+  const MAX_FILE_BYTES = 6 * 1024 * 1024;
+  let pickedFile = null;
+
+  fileDrop.addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', () => {
+    const f = fileInput.files && fileInput.files[0];
+    if (!f) { pickedFile = null; filePicked.style.display = 'none'; return; }
+    if (f.size > MAX_FILE_BYTES) {
+      showError('That file is over 6 MB. Please choose a smaller file.');
+      fileInput.value = '';
+      pickedFile = null;
+      filePicked.style.display = 'none';
+      return;
+    }
+    pickedFile = f;
+    fileDropLabel.textContent = 'Tap to change file';
+    filePicked.style.display = 'block';
+    filePicked.textContent = f.name;
+  });
+
+  function showError(msg) {
+    errorBox.textContent = msg;
+    errorBox.style.display = 'block';
+    errorBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+  function hideError() {
+    errorBox.style.display = 'none';
+  }
+
+  function fileToBase64(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result.split(',')[1] || '');
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+  }
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    hideError();
+
+    const fullName   = document.getElementById('fullName').value.trim();
+    const phone      = document.getElementById('phone').value.trim();
+    const email      = document.getElementById('email').value.trim();
+    const targetRole = document.getElementById('targetRole').value.trim();
+    const background = document.getElementById('background').value.trim();
+    const notes      = document.getElementById('notes').value.trim();
+
+    if (!fullName || !phone || !targetRole || !background) {
+      showError('Please fill in your name, phone number, target role, and background.');
+      return;
+    }
+
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Sending...';
+
+    try {
+      let fileBase64 = null, fileName = null, fileType = null;
+      if (pickedFile) {
+        fileBase64 = await fileToBase64(pickedFile);
+        fileName = pickedFile.name;
+        fileType = pickedFile.type;
+      }
+
+      const res = await fetch('/.netlify/functions/submit-cv-request', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fullName, phone, email, targetRole, background, notes, fileBase64, fileName, fileType })
+      });
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok) {
+        showError(data.error || 'We could not send your request right now. Please try again in a moment.');
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Send to us';
+        return;
+      }
+
+      document.getElementById('formView').style.display = 'none';
+      document.getElementById('successView').style.display = 'block';
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+
+    } catch (err) {
+      showError('We could not send your request right now. Please check your connection and try again.');
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'Send to us';
+    }
+  });
+})();
+</script>
+
+</body>
+</html>
