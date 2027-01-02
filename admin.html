@@ -182,7 +182,7 @@
 
       <div id="registerForm" class="hidden">
         <p class="text-sm text-amber-700 bg-amber-50 rounded-lg p-3 mb-4">
-          No admin account exists yet. You are the first visitor — set your admin password now.
+          No admin account exists yet. You are the first visitor, so set your admin password now.
         </p>
         <div class="mb-4">
           <label class="block text-sm font-medium text-gray-700 mb-1">Password</label>
@@ -370,7 +370,7 @@
         <div class="bg-white rounded-xl border border-gray-200 p-3 mb-3">
           <p class="text-[10px] font-bold uppercase tracking-wide text-gray-400">Pending Revenue</p>
           <p id="stat-pendingRevenue" class="text-2xl font-bold text-amber-500 mt-1">–</p>
-          <p class="text-[10px] text-gray-400 mt-0.5">Outstanding excess — awaiting refund or tip, current total</p>
+          <p class="text-[10px] text-gray-400 mt-0.5">Outstanding excess, awaiting refund or tip, current total</p>
         </div>
 
         <div class="bg-white rounded-xl border border-gray-200 p-3">
@@ -395,7 +395,7 @@
           <div id="stat-revenueNotesWrap" class="hidden mt-2 pt-2 border-t border-gray-100 space-y-0.5">
             <p id="stat-revenueExcludedRow" class="hidden text-[11px] text-gray-400">Refunded from pending excess (no effect on revenue): <strong id="stat-revenueExcluded" class="text-gray-500">–</strong></p>
             <p id="stat-revenueRejectedRow" class="hidden text-[11px] text-gray-400">Refunded on rejected/never-counted payments (no effect on revenue): <strong id="stat-revenueRejected" class="text-gray-500">–</strong></p>
-            <p id="stat-revenueUnclassifiedRow" class="hidden text-[11px] text-amber-600">Refunds not yet tagged — needs app update to classify: <strong id="stat-revenueUnclassified">–</strong></p>
+            <p id="stat-revenueUnclassifiedRow" class="hidden text-[11px] text-amber-600">Refunds not yet tagged, needs app update to classify: <strong id="stat-revenueUnclassified">–</strong></p>
           </div>
           <div class="flex gap-2 mt-3 pt-3 border-t border-gray-100">
             <button onclick="subtractRevenuePrompt()" class="flex-1 bg-red-50 text-red-600 border border-red-200 text-xs font-bold px-3 py-2 rounded-lg hover:bg-red-100 transition-colors">− Subtract from Revenue</button>
@@ -410,27 +410,27 @@
             <div>
               <p class="text-[10px] font-bold uppercase tracking-wide text-gray-400">Charged to users</p>
               <p id="stat-aiUserChargedCT" class="text-xl font-bold text-indigo-600 mt-0.5">–</p>
-              <p class="text-[10px] text-gray-400">CT — paid for by users</p>
+              <p class="text-[10px] text-gray-400">CT: paid for by users</p>
               <div id="stat-aiUserChargedByFeature" class="mt-1.5 space-y-0.5 text-[11px] text-gray-500"></div>
             </div>
             <div>
               <p class="text-[10px] font-bold uppercase tracking-wide text-gray-400">Operational (unbilled)</p>
               <p id="stat-aiOperationalTokens" class="text-xl font-bold text-rose-600 mt-0.5">–</p>
-              <p class="text-[10px] text-gray-400">tokens — never charged to anyone</p>
+              <p class="text-[10px] text-gray-400">tokens: never charged to anyone</p>
               <div id="stat-aiOperationalByFeature" class="mt-1.5 space-y-0.5 text-[11px] text-gray-500"></div>
             </div>
           </div>
           <p class="text-[10px] text-gray-400 mt-2 pt-2 border-t border-gray-100">
-            Operational = admin job-posting refinement, reading inbound payment SMS, and reading users' payment screenshots (free by design) — real B.AI cost with no CT behind it.
+            Operational = admin job-posting refinement, reading inbound payment SMS, and reading users' payment screenshots (free by design): real B.AI cost with no CT behind it.
           </p>
         </div>
 
         <p class="text-[11px] text-gray-400 mt-3">
           Active/Inactive is based on usage tracked from the day this feature
-          was deployed — it will read low until 30 days of activity have
+          was deployed. It will read low until 30 days of activity have
           accumulated. Revenue only counts the price of the CT pack
           the user chose immediately; any excess above that sits in Pending Revenue until
-          it's tipped (becomes revenue) or refunded (removed, no revenue effect either way) —
+          it's tipped (becomes revenue) or refunded (removed, no revenue effect either way),
           see the notes above the revenue number for refund details.
         </p>
 
@@ -441,14 +441,14 @@
 
       <!-- Grant / Remove CT -->
       <div id="page-override" class="action-page-section">
-        <p class="text-sm text-gray-500 mb-3">Add CT to (or remove CT from) any user — gifts, compensation, corrections.</p>
+        <p class="text-sm text-gray-500 mb-3">Add CT to (or remove CT from) any user: gifts, compensation, corrections.</p>
         <div class="space-y-2 mb-3">
           <input type="text" id="overrideUserId" placeholder="User phone number"
             class="w-full px-3 py-2.5 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-purple-400 bg-white">
           <input type="number" id="overrideTokens" step="1" placeholder="CT amount  (e.g. 50000 to add, -20000 to remove)"
             class="w-full px-3 py-2.5 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-purple-400 bg-white">
           <div>
-            <textarea id="overrideReason" rows="2" placeholder="Reason (required) — e.g. Gift, goodwill after a bug, promo, correction..."
+            <textarea id="overrideReason" rows="2" placeholder="Reason (required): e.g. Gift, goodwill after a bug, promo, correction..."
               class="w-full px-3 py-2.5 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-purple-400 bg-white"></textarea>
             <p class="text-xs text-gray-400 mt-1">Shown to the user in place of a payment amount, and kept on record for your own accounting. No payment is implied or charged by this action.</p>
           </div>
@@ -521,7 +521,7 @@
           </div>
 
           <div id="jp-json-input" class="hidden">
-            <p class="text-[11px] text-gray-500 mb-1.5">Paste the JSON produced by a free AI chat (one company object, or a JSON array of several). This skips the paid AI refinement step entirely — no tokens charged.</p>
+            <p class="text-[11px] text-gray-500 mb-1.5">Paste the JSON produced by a free AI chat (one company object, or a JSON array of several). This skips the paid AI refinement step entirely. No tokens charged.</p>
             <textarea id="jpPasteJson" rows="6" placeholder='{"company":"Acme PLC","positions":[{...}]}  or  [{"company":"..."},{"company":"..."}]'
               class="w-full px-3 py-2 rounded-lg border border-gray-200 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-emerald-400 bg-white"></textarea>
             <p id="jpJsonQueueStatus" class="text-xs text-indigo-500 mt-1 hidden"></p>
@@ -595,7 +595,7 @@
                again, without re-posting companies already handled. -->
           <div id="jpQueueSkipBar" class="hidden bg-amber-50 border border-amber-100 rounded-xl p-3 mt-4">
             <button onclick="skipCurrentPastedJob()" class="w-full mb-2 py-2 rounded-full text-xs font-semibold border border-amber-300 text-amber-700 bg-white hover:bg-amber-100 transition-colors">
-              ⏭ Skip this company (don't post) — load next
+              ⏭ Skip this company (don't post), load next
             </button>
             <label class="text-[11px] font-semibold text-amber-700 mb-1 block">Already got this far? Skip ahead to a company name:</label>
             <div class="flex gap-2">
@@ -653,14 +653,14 @@
 
       <!-- CV Templates — posts a new gallery card (thumbnail + name) to
            cv.html's "Choose a CV template" screen. This only controls what
-           shows up in the gallery, not how a CV actually renders with it —
+           shows up in the gallery, not how a CV actually renders with it,
            see the long comment atop functions/manage-cv-templates.js. Until
            a matching functions/lib/cv-template-<id>.js is hand-written and
            registered in cv-chat.mjs, picking this card in the app quietly
            falls back to the default (Minimal) layout. -->
       <div id="page-cvtemplates" class="action-page-section">
         <div class="bg-white rounded-xl border border-gray-100 p-4 mb-4">
-          <p class="text-xs text-gray-500 mb-3">Posting here only adds the gallery card (thumbnail + name) shown to users. The actual CV layout for this id still needs to be hand-coded and deployed separately — until then, users who pick it get the default template.</p>
+          <p class="text-xs text-gray-500 mb-3">Posting here only adds the gallery card (thumbnail + name) shown to users. The actual CV layout for this id still needs to be hand-coded and deployed separately. Until then, users who pick it get the default template.</p>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
             <div>
               <label class="text-xs font-semibold text-gray-600 block mb-1">Template id (slug)</label>
@@ -697,7 +697,7 @@
            as CV Templates above — see manage-letter-templates.js. -->
       <div id="page-lettertemplates" class="action-page-section">
         <div class="bg-white rounded-xl border border-gray-100 p-4 mb-4">
-          <p class="text-xs text-gray-500 mb-3">Posting here only adds the strip card (thumbnail + name) shown under a generated letter. The actual letter style for this id still needs to be hand-coded (app.html's LETTER_TEMPLATE_STYLES) and deployed separately — until then, users who pick it get the default style.</p>
+          <p class="text-xs text-gray-500 mb-3">Posting here only adds the strip card (thumbnail + name) shown under a generated letter. The actual letter style for this id still needs to be hand-coded (app.html's LETTER_TEMPLATE_STYLES) and deployed separately. Until then, users who pick it get the default style.</p>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
             <div>
               <label class="text-xs font-semibold text-gray-600 block mb-1">Template id (slug)</label>
@@ -734,7 +734,7 @@
         <p class="text-sm text-gray-500 mb-3">Set the welcome CT gift every brand-new user gets, and cap it with a total budget. Once the budget runs out (or you close it early), new signups get no bonus until you open a new one.</p>
 
         <div id="bcNoActive" class="hidden bg-white rounded-xl border border-gray-200 p-4 mb-4 text-center">
-          <p class="text-sm text-gray-500 mb-3">No active campaign right now — new signups get 0 CT.</p>
+          <p class="text-sm text-gray-500 mb-3">No active campaign right now. New signups get 0 CT.</p>
         </div>
 
         <div id="bcActiveCard" class="hidden bg-white rounded-xl border border-gray-200 p-3 mb-4">
@@ -809,7 +809,7 @@
         <p class="text-sm text-gray-500 mb-3">Cap how much CT worth of "build now, pay later" CVs can be outstanding at once. It counts down 500,000 CT each time a user builds a CV for free, and counts back up the same 500,000 CT the moment that CV is paid for or settled. At zero, pay-later closes until someone pays or you raise the cap.</p>
 
         <div id="cbbUnconfigured" class="hidden bg-white rounded-xl border border-gray-200 p-4 mb-4 text-center">
-          <p class="text-sm text-gray-500">No budget set yet — pay-later CV builds are unlimited.</p>
+          <p class="text-sm text-gray-500">No budget set yet. Pay-later CV builds are unlimited.</p>
         </div>
 
         <div id="cbbConfiguredCard" class="hidden bg-white rounded-xl border border-gray-200 p-3 mb-4">
@@ -1092,7 +1092,7 @@
         showToast(data.error || 'Could not subtract from revenue.', 'error');
       }
     } catch {
-      showToast('Network error — please try again.', 'error');
+      showToast('Network error. Please try again.', 'error');
     }
   }
 
@@ -1113,7 +1113,7 @@
         showToast(data.error || 'Could not reset revenue.', 'error');
       }
     } catch {
-      showToast('Network error — please try again.', 'error');
+      showToast('Network error. Please try again.', 'error');
     }
   }
 
@@ -1241,7 +1241,7 @@
         </p>
         ${p.transactionId ? `<p class="text-[10px] text-gray-400 font-mono mt-0.5">Txn: ${escapeHtml(p.transactionId)}</p>` : ''}
         <p class="text-xs text-gray-400">${new Date(p.submittedAt).toLocaleString()}</p>
-        ${!p.canVerify ? `<p class="text-[10px] text-amber-600 font-semibold mt-1">Amount does not cover the ${escapeHtml(p.packLabel || packLabelOf(p.chosenPlan))} pack (${p.packPrice != null ? p.packPrice + ' ETB' : ''}) — cannot verify, reject only.</p>` : ''}
+        ${!p.canVerify ? `<p class="text-[10px] text-amber-600 font-semibold mt-1">Amount does not cover the ${escapeHtml(p.packLabel || packLabelOf(p.chosenPlan))} pack (${p.packPrice != null ? p.packPrice + ' ETB' : ''}), cannot verify, reject only.</p>` : ''}
         <div class="flex gap-2 mt-2">
           ${p.canVerify ? `
           <button onclick="doVerifyFromLookup('${p.pendingId}')"
@@ -1384,7 +1384,7 @@
                 <div class="flex justify-between text-xs"><span class="text-amber-600">Chosen Pack</span><span class="text-amber-800">${planBadge}</span></div>
                 <div class="flex justify-between text-xs"><span class="text-amber-600">Method</span><span class="font-medium text-amber-800">${pp.paymentMethod || '–'}</span></div>
                 <div class="flex justify-between text-xs"><span class="text-amber-600">Submitted</span><span class="font-medium text-amber-800">${new Date(pp.submittedAt).toLocaleString()}</span></div>
-                ${!canVerify ? `<p class="text-xs text-amber-700 font-semibold pt-1">Amount does not cover the ${escapeHtml(packLabelOf(pp.chosenPlan))} pack (${(ADMIN_PACKS[pp.chosenPlan]||{}).price || ''} ETB) — cannot verify, reject only.</p>` : ''}
+                ${!canVerify ? `<p class="text-xs text-amber-700 font-semibold pt-1">Amount does not cover the ${escapeHtml(packLabelOf(pp.chosenPlan))} pack (${(ADMIN_PACKS[pp.chosenPlan]||{}).price || ''} ETB), cannot verify, reject only.</p>` : ''}
 
                 <div class="flex gap-2 mt-2">
                   ${canVerify ? `
@@ -1689,7 +1689,7 @@
           <summary class="text-xs text-gray-400 cursor-pointer hover:text-gray-600">View SMS text</summary>
           <p class="text-xs text-gray-500 mt-1 bg-white rounded p-2 border border-gray-200 break-words">${s.smsBody || '–'}</p>
         </details>
-        ${needsReview ? `<p class="text-xs text-amber-600 mt-2 font-medium">No confident single match yet — resolve from the Verify Payments page using this ${s.transactionId ? 'transaction number' : 'name'} and amount.</p>` : ''}
+        ${needsReview ? `<p class="text-xs text-amber-600 mt-2 font-medium">No confident single match yet. Resolve from the Verify Payments page using this ${s.transactionId ? 'transaction number' : 'name'} and amount.</p>` : ''}
         ${s.status === 'unreadable' && s.debugInfo ? `
         <details class="mt-1">
           <summary class="text-xs text-red-400 cursor-pointer hover:text-red-600">Why unreadable? (debug)</summary>
@@ -1808,7 +1808,7 @@
   function updateJsonQueueStatus() {
     const el = document.getElementById('jpJsonQueueStatus');
     if (jpPasteQueue.length > 0) {
-      el.textContent = `${jpPasteQueue.length} more compan${jpPasteQueue.length === 1 ? 'y' : 'ies'} queued — review & post this one, then the next loads automatically.`;
+      el.textContent = `${jpPasteQueue.length} more compan${jpPasteQueue.length === 1 ? 'y' : 'ies'} queued. Review & post this one, then the next loads automatically.`;
       el.classList.remove('hidden');
     } else {
       el.classList.add('hidden');
@@ -1824,7 +1824,7 @@
 
     let parsed;
     try { parsed = JSON.parse(raw); }
-    catch (e) { errEl.textContent = 'That is not valid JSON — paste it exactly as the AI chat gave it to you.'; errEl.classList.remove('hidden'); return; }
+    catch (e) { errEl.textContent = 'That is not valid JSON. Paste it exactly as the AI chat gave it to you.'; errEl.classList.remove('hidden'); return; }
 
     const list = Array.isArray(parsed) ? parsed : [parsed];
     let normalized;
@@ -1895,7 +1895,7 @@
       jpPasteMode = false;
       updateJsonQueueStatus();
       backToSourceStep();
-      showToast(`Skipped past "${target}" — that was the last one in this batch.`, 'success');
+      showToast(`Skipped past "${target}": that was the last one in this batch.`, 'success');
       return;
     }
     const next = after[0];
@@ -1903,7 +1903,7 @@
     jpStructured = { company: next.company, positions: next.positions, sourceUrl: null, isNGO: next.isNGO, isRemote: next.isRemote };
     renderPositionsEditor();
     updateJsonQueueStatus();
-    showToast(`Skipped past "${target}" — now showing ${next.company}.`, 'success');
+    showToast(`Skipped past "${target}": now showing ${next.company}.`, 'success');
   }
 
   async function handleJobFile(evt) {
@@ -2019,7 +2019,7 @@
       <textarea class="jp-full w-full px-2 py-1.5 rounded-lg border border-gray-200 text-xs mb-2" rows="4" placeholder="Full description (shown behind Detail button)">${escapeHtml(p.fullDescription)}</textarea>
 
       <div class="mb-2">
-        <div class="text-[11px] font-semibold text-gray-500 mb-1.5">Optional job-card labels — leave blank if not stated in the posting; a blank field shows no label at all on the card</div>
+        <div class="text-[11px] font-semibold text-gray-500 mb-1.5">Optional job-card labels: leave blank if not stated in the posting; a blank field shows no label at all on the card</div>
         <div class="grid grid-cols-2 gap-2 mb-2">
           <input type="text" class="jp-employmentType px-2 py-1.5 rounded-lg border border-gray-200 text-xs" placeholder="Employment type (e.g. Full-time)" value="${escapeAttr(p.employmentType || '')}">
           <input type="text" class="jp-educationLevel px-2 py-1.5 rounded-lg border border-gray-200 text-xs" placeholder="Education level (e.g. Bachelor's degree)" value="${escapeAttr(p.educationLevel || '')}">
@@ -2036,14 +2036,14 @@
       </div>
 
       <div class="mt-2 pt-2 border-t border-gray-200">
-        <div class="text-[11px] font-semibold text-gray-500 mb-1.5">How applicants can apply — fill in whichever ways this posting actually offers; leave the rest blank</div>
+        <div class="text-[11px] font-semibold text-gray-500 mb-1.5">How applicants can apply: fill in whichever ways this posting actually offers; leave the rest blank</div>
 
         <label class="block text-[11px] text-gray-500 mb-0.5">📍 In person</label>
         <textarea class="jp-address w-full px-2 py-1.5 rounded-lg border border-gray-200 text-xs mb-2" rows="2" placeholder="Physical address to apply in person (leave blank if not offered)">${escapeHtml(p.physicalAddress || '')}</textarea>
 
         <label class="block text-[11px] text-gray-500 mb-0.5">✉️ Email</label>
         ${p.emailNeedsReview
-          ? `<div class="mb-1 text-[11px] font-semibold text-amber-700">⚠️ The source page protects its email from scraping — we couldn't read it. Please type the real email in below.</div>
+          ? `<div class="mb-1 text-[11px] font-semibold text-amber-700">⚠️ The source page protects its email from scraping, and we couldn't read it. Please type the real email in below.</div>
              <input type="text" class="jp-email w-full px-2 py-1.5 rounded-lg border border-amber-400 bg-amber-50 text-xs mb-2" placeholder="Enter the application email address" value="">`
           : `<input type="text" class="jp-email w-full px-2 py-1.5 rounded-lg border border-gray-200 text-xs mb-2" placeholder="Application email address (leave blank if not offered)" value="${escapeAttr(p.applicationEmail || '')}">`
         }
@@ -2482,7 +2482,7 @@
     const when = new Date(value);
     if (isNaN(when.getTime())) { showToast('Invalid date/time.', 'error'); return; }
     if (when.getTime() < Date.now() - 60000) {
-      if (!confirm('That time is in the past — post it right away instead of scheduling it?')) return;
+      if (!confirm('That time is in the past. Post it right away instead of scheduling it?')) return;
     }
 
     const originalText = btn.textContent;
@@ -2538,7 +2538,7 @@
       if (data.scheduled === 0) {
         showToast('No unposted jobs to schedule.', 'success');
       } else {
-        showToast(`Scheduled ${data.scheduled} job${data.scheduled !== 1 ? 's' : ''} — first at ${new Date(data.firstAt).toLocaleString()}, last at ${new Date(data.lastAt).toLocaleString()}.`, 'success');
+        showToast(`Scheduled ${data.scheduled} job${data.scheduled !== 1 ? 's' : ''}: first at ${new Date(data.firstAt).toLocaleString()}, last at ${new Date(data.lastAt).toLocaleString()}.`, 'success');
       }
       document.getElementById('autoSchedHours').value = '';
       document.getElementById('autoSchedMinutes').value = '';
@@ -3054,7 +3054,7 @@
     <div id="rejectAmountIssueRow" class="hidden mb-4 flex items-center justify-between bg-amber-50 border border-amber-200 rounded-lg p-3">
       <div class="pr-3">
         <p class="text-xs font-bold text-amber-800">Rejecting because the amount is insufficient</p>
-        <p class="text-[11px] text-amber-600 mt-0.5">If ON, sends the standard "amount not enough" message and offers the user a refund — </p>
+        <p class="text-[11px] text-amber-600 mt-0.5">If ON, sends the standard "amount not enough" message and offers the user a refund.</p>
       </div>
       <input type="checkbox" id="rejectAmountIssueToggle" onchange="toggleRejectReasonVisibility()" class="flex-shrink-0 w-5 h-5">
     </div>
@@ -3079,10 +3079,10 @@
     <p class="text-xs text-gray-500 mb-3">Select a reason or write your own. This will be included in the user's notification.</p>
     <select id="rejectReasonSelect" onchange="handleRejectReasonSelect()"
       class="w-full px-3 py-2 rounded-lg border border-gray-200 text-xs mb-2 focus:outline-none focus:ring-2 focus:ring-red-300">
-      <option value="">— Select a reason —</option>
+      <option value="">Select a reason</option>
       <option value="Transaction ID not found in our system">Transaction ID not found in our system</option>
 <option value="Amount does not match the submitted transaction">Amount does not match the submitted transaction</option>
-<option value="Duplicate transaction — already processed">Duplicate transaction — already processed</option>
+<option value="Duplicate transaction, already processed">Duplicate transaction, already processed</option>
 <option value="Transaction was made to the wrong account">Transaction was made to the wrong account</option>
 <option value="Transaction appears to be expired or cancelled">Transaction appears to be expired or cancelled</option>
 <option value="Payment was reversed by the sender's bank">Payment was reversed by the sender's bank</option>
